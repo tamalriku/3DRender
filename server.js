@@ -19,6 +19,15 @@ let renderInProgress = false;
 let renderProgress = { status: 'idle', stage: 'Ready to render', completed: 0, total: 0, percent: 0 };
 let encoderStatusPromise;
 
+const hardwareEncoders = [
+  { codec: 'h264_nvenc', label: 'NVIDIA NVENC' },
+  { codec: 'h264_amf', label: 'AMD AMF' }
+];
+
+function encoderLabel(codec) {
+  return hardwareEncoders.find((encoder) => encoder.codec === codec)?.label || 'CPU';
+}
+
 function encodeWithProgress(args, duration, encoder, onProgress) {
   return new Promise((resolve, reject) => {
     const child = spawn(ffmpegPath, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -37,7 +46,7 @@ function encodeWithProgress(args, duration, encoder, onProgress) {
         if (key === 'out_time_us' && Number.isFinite(Number(value))) {
           const encoded = Number(value) / 1_000_000;
           const percent = 92 + Math.min(7, Math.floor(encoded / duration * 7));
-          onProgress({ stage: `Encoding with ${encoder === 'h264_amf' ? 'AMD AMF' : 'CPU'}`, percent });
+          onProgress({ stage: `Encoding with ${encoderLabel(encoder)}`, percent });
         }
       }
     });
@@ -89,21 +98,26 @@ function validateRenderRequest(body) {
   return null;
 }
 
-function getAmfEncoderStatus() {
+function getHardwareEncoderStatus() {
   if (!encoderStatusPromise) {
-    encoderStatusPromise = execFileAsync(ffmpegPath, [
-      '-hide_banner', '-f', 'lavfi', '-i', 'color=c=black:s=1280x720:r=1',
-      '-frames:v', '1', '-c:v', 'h264_amf', '-f', 'null', '-'
-    ], { timeout: 15000, windowsHide: true, maxBuffer: 1024 * 1024 })
-      .then(() => ({ available: true, codec: 'h264_amf', label: 'AMD AMF H.264' }))
-      .catch((error) => ({ available: false, codec: null, label: 'CPU encoder fallback', reason: error.message }));
+    encoderStatusPromise = Promise.all(hardwareEncoders.map(async ({ codec, label }) => {
+      try {
+        await execFileAsync(ffmpegPath, [
+          '-hide_banner', '-f', 'lavfi', '-i', 'color=c=black:s=1280x720:r=1',
+          '-frames:v', '1', '-c:v', codec, '-f', 'null', '-'
+        ], { timeout: 15000, windowsHide: true, maxBuffer: 1024 * 1024 });
+        return { codec, label, available: true };
+      } catch (error) {
+        return { codec, label, available: false, reason: error.message };
+      }
+    }));
   }
   return encoderStatusPromise;
 }
 
 app.get('/api/health', (_req, res) => res.json({ ok: true }));
 app.get('/api/gpu', async (_req, res) => {
-  res.json({ encoder: await getAmfEncoderStatus() });
+  res.json({ encoders: await getHardwareEncoderStatus() });
 });
 app.get('/api/render/progress', (_req, res) => res.json(renderProgress));
 app.post('/api/render', async (req, res) => {
@@ -121,40 +135,49 @@ app.post('/api/render', async (req, res) => {
     : { width: req.body.width ?? 1280, height: req.body.height ?? 720 };
   const { width, height } = dimensions;
   const totalFrames = Math.ceil(fps * duration);
-  renderProgress = { status: 'preparing', stage: 'Checking AMD encoder', completed: 0, total: totalFrames, percent: 0 };
-  const amf = await getAmfEncoderStatus();
+  renderProgress = { status: 'preparing', stage: 'Checking GPU encoders', completed: 0, total: totalFrames, percent: 0 };
+  const encoders = await getHardwareEncoderStatus();
   renderProgress = { ...renderProgress, status: 'rendering', stage: 'Rendering frames' };
   try {
+    let gpu = null;
     await renderFrames({
       serverUrl: `http://127.0.0.1:${activePort}`, code, fps, duration, width, height, framesDir,
-      onGpuStatus: (gpu) => { renderProgress = { ...renderProgress, gpu }; },
+      onGpuStatus: (status) => { gpu = status; renderProgress = { ...renderProgress, gpu: status }; },
       onProgress: ({ completed, total }) => {
         renderProgress = { ...renderProgress, status: 'rendering', stage: 'Rendering frames', completed, total, percent: Math.max(1, Math.floor(completed / total * 90)) };
       }
     });
 
-    renderProgress = { ...renderProgress, status: 'encoding', stage: amf.available ? 'Encoding with AMD AMF' : 'Encoding with CPU fallback', completed: totalFrames, total: totalFrames, percent: 92 };
+    const preferredCodec = gpu?.nvidiaRecognized ? 'h264_nvenc' : gpu?.amdRecognized ? 'h264_amf' : null;
+    const availableCodecs = encoders.filter((encoder) => encoder.available).map((encoder) => encoder.codec);
+    const encoderCandidates = [
+      ...[preferredCodec, ...hardwareEncoders.map((encoder) => encoder.codec)].filter((codec, index, all) => codec && all.indexOf(codec) === index && availableCodecs.includes(codec)),
+      'libx264'
+    ];
     const makeEncodeArgs = (encoder) => [
       '-y', '-progress', 'pipe:1', '-nostats', '-framerate', String(fps), '-i', path.join(framesDir, 'frame_%05d.png'),
       '-c:v', encoder,
-      ...(encoder === 'h264_amf' ? ['-quality', 'quality'] : ['-preset', 'medium', '-crf', '17']),
+      ...(encoder === 'h264_amf' ? ['-quality', 'quality'] : encoder === 'h264_nvenc' ? ['-preset', 'p5', '-cq', '17'] : ['-preset', 'medium', '-crf', '17']),
       '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-t', String(duration), outputVideo
     ];
-    let encoder = amf.available ? 'h264_amf' : 'libx264';
-    try {
-      await encodeWithProgress(makeEncodeArgs(encoder), duration, encoder, ({ stage, percent }) => {
-        renderProgress = { ...renderProgress, status: 'encoding', stage, percent };
-      });
-    } catch (error) {
-      if (encoder !== 'h264_amf') throw error;
-      await fs.rm(outputVideo, { force: true });
-      encoder = 'libx264';
-      renderProgress = { ...renderProgress, status: 'encoding', stage: 'AMD encoder unavailable; switching to CPU', completed: totalFrames, total: totalFrames, percent: 94 };
-      await encodeWithProgress(makeEncodeArgs(encoder), duration, encoder, ({ stage, percent }) => {
-        renderProgress = { ...renderProgress, status: 'encoding', stage, percent };
-      });
+    let encoder = null;
+    for (const candidate of encoderCandidates) {
+      renderProgress = { ...renderProgress, status: 'encoding', stage: candidate === 'libx264' ? 'Using CPU encoder fallback' : `Trying ${encoderLabel(candidate)}`, completed: totalFrames, total: totalFrames, percent: 92 };
+      try {
+        await encodeWithProgress(makeEncodeArgs(candidate), duration, candidate, ({ stage, percent }) => {
+          renderProgress = { ...renderProgress, status: 'encoding', stage, percent };
+        });
+        encoder = candidate;
+        break;
+      } catch (error) {
+        await fs.rm(outputVideo, { force: true });
+        if (candidate === 'libx264') throw error;
+        renderProgress = { ...renderProgress, status: 'encoding', stage: `${encoderLabel(candidate)} unavailable; trying next encoder`, completed: totalFrames, total: totalFrames, percent: 94 };
+      }
     }
-    renderProgress = { ...renderProgress, status: 'complete', stage: encoder === 'h264_amf' ? 'Complete · AMD GPU encoder used' : 'Complete · CPU encoder used', completed: totalFrames, total: totalFrames, percent: 100, encoder };
+    if (!encoder) throw new Error('No video encoder could complete the export.');
+    renderProgress = { ...renderProgress, status: 'encoding', stage: `Finishing ${encoderLabel(encoder)} export`, completed: totalFrames, total: totalFrames, percent: 99 };
+    renderProgress = { ...renderProgress, status: 'complete', stage: encoder === 'libx264' ? 'Complete · CPU encoder used' : `Complete · ${encoderLabel(encoder)} GPU encoder used`, completed: totalFrames, total: totalFrames, percent: 100, encoder };
     return res.json({ videoUrl: `/output/${videoName}`, frames: totalFrames, width, height, fps, encoder });
   } catch (error) {
     await fs.rm(outputVideo, { force: true }).catch(() => {});

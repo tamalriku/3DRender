@@ -1,6 +1,6 @@
 # Frameforge — Three.js Scene Studio
 
-A local browser studio for running isolated Three.js scenes and exporting deterministic H.264 MP4 videos. The editor highlights JavaScript syntax, opens or accepts dropped `.js` and `.mjs` files, and includes a preview timeline with play, pause, and frame stepping. The studio reports the active WebGL adapter and shows per-frame render progress. When FFmpeg can initialize AMD AMF, encoding uses the AMD H.264 hardware encoder; exports fall back to CPU encoding when AMF cannot start.
+A local browser studio for running isolated Three.js scenes and exporting deterministic H.264 MP4 videos. The editor highlights JavaScript syntax, opens or accepts dropped `.js` and `.mjs` files, and includes a preview timeline with play, pause, and frame stepping. The studio reports the active WebGL adapter and shows per-frame render progress. When available, NVIDIA NVENC or AMD AMF hardware encoding is selected to match the recognized GPU; if a hardware encoder cannot start, exports fall back to another available hardware encoder and then CPU encoding.
 
 ## Requirements
 
@@ -41,4 +41,5 @@ The editor autosaves its source in local browser storage. Choose 16:9, 9:16, 1:1
 
 - If Playwright's browser is missing, run `npx playwright install chromium`.
 - If FFmpeg is missing, install FFmpeg or set `FFMPEG_PATH` to `ffmpeg.exe`.
+- NVIDIA hardware encoding requires an FFmpeg build with NVENC support and a working NVIDIA driver; AMD hardware encoding requires AMF support and a working AMD driver. The studio reports available encoders at startup.
 - If WebGL fails on a headless machine, update graphics drivers or use a machine with software WebGL support.

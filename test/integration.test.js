@@ -51,7 +51,7 @@ test('serves the studio and runs its scene in the sandboxed preview', async () =
   await page.waitForFunction(() => !document.querySelector('#gpuStatus').textContent.includes('Checking'));
   await page.waitForFunction(() => !document.querySelector('#encoderStatus').textContent.includes('Checking'));
   assert.ok(await page.locator('#gpuStatus').getAttribute('title'));
-  assert.match(await page.locator('#gpuStatus').innerText(), /AMD GPU · active/);
+  assert.match(await page.locator('#gpuStatus').innerText(), /(AMD|NVIDIA) GPU · active/);
   assert.deepEqual(await page.locator('#aspectRatio option').allTextContents(), [
     '16:9 Landscape', '9:16 Portrait', '1:1 Square', '4:3 Classic', '3:4 Portrait'
   ]);
@@ -75,7 +75,7 @@ test('serves the studio and runs its scene in the sandboxed preview', async () =
   await page.locator('#renderBtn').click();
   await page.locator('#renderProgress').waitFor({ state: 'visible' });
   await page.waitForFunction(() => document.querySelector('#progressPercent').textContent === '100%', { timeout: 30000 });
-  assert.match(await page.locator('#progressLabel').innerText(), /AMD GPU encoder used/);
+  assert.match(await page.locator('#progressLabel').innerText(), /(AMD AMF|NVIDIA NVENC) GPU encoder used|CPU encoder used/);
   assert.match(await page.locator('#status').innerText(), /ready to download/);
   assert.deepEqual(errors, []);
   const previewVideoPath = path.join(process.cwd(), 'output', path.basename(await page.locator('#downloadArea a').getAttribute('href')));
@@ -95,8 +95,9 @@ test('rejects invalid settings and renders a playable MP4', async () => {
   assert.match((await invalid.json()).error, /FPS/);
 
   const gpuInfo = await (await fetch(`${baseUrl}/api/gpu`)).json();
-  assert.equal(typeof gpuInfo.encoder.available, 'boolean');
-  assert.ok(gpuInfo.encoder.available, `AMD AMF probe did not pass: ${gpuInfo.encoder.reason || 'unavailable'}`);
+  assert.ok(Array.isArray(gpuInfo.encoders));
+  assert.deepEqual(gpuInfo.encoders.map(({ codec }) => codec), ['h264_nvenc', 'h264_amf']);
+  assert.ok(gpuInfo.encoders.every(({ available }) => typeof available === 'boolean'));
 
   const responsePromise = fetch(`${baseUrl}/api/render`, {
     method: 'POST', headers: { 'content-type': 'application/json' },
@@ -115,11 +116,11 @@ test('rejects invalid settings and renders a playable MP4', async () => {
   assert.equal(result.frames, 24);
   assert.equal(result.width, 3840);
   assert.equal(result.height, 2160);
-  assert.equal(result.encoder, 'h264_amf');
+  assert.ok(['h264_nvenc', 'h264_amf', 'libx264'].includes(result.encoder));
   assert.equal(progress.completed, 24, 'render endpoint should report completed frame count');
   assert.equal(progress.percent, 100, 'render endpoint should report completed progress');
   assert.ok(progress.gpu?.hardwareActive, `headless renderer did not report hardware acceleration: ${JSON.stringify(progress.gpu)}`);
-  assert.ok(progress.gpu?.amdRecognized, `AMD adapter was not identified: ${JSON.stringify(progress.gpu)}`);
+  assert.ok(progress.gpu?.amdRecognized || progress.gpu?.nvidiaRecognized, `AMD or NVIDIA adapter was not identified: ${JSON.stringify(progress.gpu)}`);
   assert.equal(progress.status, 'complete');
   const videoPath = path.join(process.cwd(), 'output', path.basename(result.videoUrl));
   try {

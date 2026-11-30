@@ -55,6 +55,7 @@
           vendor: String(vendor || 'Unknown graphics vendor'),
           renderer: String(name || 'Renderer name unavailable'),
           amdRecognized: /amd|radeon/i.test(`${vendor} ${name}`),
+          nvidiaRecognized: /nvidia|geforce|quadro|tesla/i.test(`${vendor} ${name}`),
           hardwareActive,
           software
         }

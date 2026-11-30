@@ -93,7 +93,7 @@
       <div class="brand"><div class="brand-mark">✳</div><div><div class="brand-name">Frameforge</div><div class="brand-sub">THREE.JS SCENE STUDIO</div></div></div>
       <div class="header-status">
         <div class="local-badge" title="Browser WebGL adapter"><span class="dot" id="gpuDot" data-state="checking"></span><span class="badge-text" id="gpuStatus">Checking graphics adapter…</span></div>
-        <div class="local-badge" title="FFmpeg AMD hardware encoder"><span class="dot" id="encoderDot" data-state="checking"></span><span class="badge-text" id="encoderStatus">Checking AMD encoder…</span></div>
+        <div class="local-badge" title="Available GPU video encoders"><span class="dot" id="encoderDot" data-state="checking"></span><span class="badge-text" id="encoderStatus">Checking GPU encoders…</span></div>
       </div>
     </header>
     <section class="intro"><h1>Bring your scene to life.</h1><p>Write a Three.js scene, preview it live, and export a polished MP4.</p></section>
@@ -317,8 +317,9 @@
 
     function showGpuStatus(gpu) {
       gpuDot.dataset.state = gpu.hardwareActive ? 'active' : 'software';
-      const label = gpu.amdRecognized
-        ? (gpu.hardwareActive ? 'AMD GPU · active' : 'AMD detected · software rendering')
+      const vendorName = gpu.nvidiaRecognized ? 'NVIDIA' : gpu.amdRecognized ? 'AMD' : null;
+      const label = vendorName
+        ? (gpu.hardwareActive ? `${vendorName} GPU · active` : `${vendorName} detected · software rendering`)
         : (gpu.hardwareActive ? `GPU active · ${gpu.renderer}` : 'Hardware GPU not active');
       gpuStatusEl.textContent = label;
       gpuStatusEl.title = `${gpu.vendor} · ${gpu.renderer}`;
@@ -365,13 +366,16 @@
     }
     iframe.addEventListener('load', requestGpuStatus);
     requestGpuStatus();
-    fetch('/api/gpu').then((response) => response.json()).then(({ encoder }) => {
-      encoderDot.dataset.state = encoder.available ? 'active' : 'unavailable';
-      encoderStatusEl.textContent = encoder.available ? 'AMD encoder · ready' : 'AMD encoder unavailable · CPU fallback';
-      encoderStatusEl.title = encoder.reason || encoder.label;
+    fetch('/api/gpu').then((response) => response.json()).then(({ encoders }) => {
+      const available = encoders.filter((encoder) => encoder.available);
+      encoderDot.dataset.state = available.length ? 'active' : 'unavailable';
+      encoderStatusEl.textContent = available.length
+        ? `${available.map((encoder) => encoder.label).join(' + ')} · ready`
+        : 'GPU encoders unavailable · CPU fallback';
+      encoderStatusEl.title = encoders.map((encoder) => `${encoder.label}: ${encoder.available ? 'ready' : encoder.reason}`).join('\n');
     }).catch(() => {
       encoderDot.dataset.state = 'unavailable';
-      encoderStatusEl.textContent = 'AMD encoder status unavailable';
+      encoderStatusEl.textContent = 'GPU encoder status unavailable';
     });
 
     function updateProgress(progress) {
@@ -440,7 +444,10 @@
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || 'Render failed.');
         clearInterval(progressTimer);
-        updateProgress({ percent: 100, stage: `Complete · ${data.encoder === 'h264_amf' ? 'AMD GPU encoder used' : 'CPU encoder used'}` });
+        const encoderName = data.encoder === 'h264_amf' ? 'AMD AMF GPU encoder used'
+          : data.encoder === 'h264_nvenc' ? 'NVIDIA NVENC GPU encoder used'
+            : 'CPU encoder used';
+        updateProgress({ percent: 100, stage: `Complete · ${encoderName}` });
         setStatus(`Your ${data.width} × ${data.height} video is ready to download.`, 'success');
         downloadArea.innerHTML = `<a href="${data.videoUrl}" download>↓&nbsp; Download MP4</a>`;
       } catch (error) {
