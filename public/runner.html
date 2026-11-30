@@ -14,12 +14,13 @@
   </script>
 </head>
 <body>
-  <canvas id="stage"></canvas>
+  <canvas id="stage" tabindex="0" aria-label="Scene preview. Use left and right arrow keys to step frames."></canvas>
   <pre id="error" role="alert"></pre>
   <script type="module">
     import * as THREE from 'three';
 
     const canvas = document.querySelector('#stage');
+    canvas.addEventListener('pointerdown', () => canvas.focus({ preventScroll: true }));
     const errorBox = document.querySelector('#error');
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true, alpha: false });
     renderer.setPixelRatio(1);
@@ -190,8 +191,8 @@
       }
     });
 
-    window.addEventListener('keydown', (event) => {
-      if (!scene || !['ArrowLeft', 'ArrowRight', ' '].includes(event.key)) return;
+    document.addEventListener('keydown', (event) => {
+      if (!scene || event.ctrlKey || event.metaKey || event.altKey || !['ArrowLeft', 'ArrowRight', ' '].includes(event.key)) return;
       event.preventDefault();
       if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
         report('keyboard', { key: event.key, time: previewTime + (event.key === 'ArrowLeft' ? -1 : 1) / previewFps });
