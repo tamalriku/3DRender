@@ -1,0 +1,457 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090d14">
+  <title>Frameforge — Three.js Studio</title>
+  <link rel="stylesheet" href="/node_modules/codemirror/lib/codemirror.css">
+  <link rel="stylesheet" href="/node_modules/codemirror/theme/dracula.css">
+  <style>
+    :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-synthesis: none; --line: #202938; --muted: #8491a6; --text: #edf2fa; --accent: #9a8cff; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-width: 320px; min-height: 100vh; color: var(--text); background: #090d14; }
+    button, textarea, select, input { font: inherit; }
+    .shell { max-width: 1600px; margin: auto; padding: 28px 34px 34px; }
+    header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 28px; }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-mark { width: 38px; height: 38px; display: grid; place-items: center; border: 1px solid #373257; border-radius: 12px; color: #c8c1ff; background: linear-gradient(145deg,#262248,#151727); font-size: 19px; }
+    .brand-name { font-size: 15px; font-weight: 700; letter-spacing: -.02em; }
+    .brand-sub { margin-top: 2px; color: var(--muted); font-size: 11px; }
+    .local-badge { display: flex; align-items: center; gap: 8px; padding: 8px 11px; color: #a9b4c5; border: 1px solid var(--line); border-radius: 999px; background: #101620; font-size: 11px; }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: #58d49a; box-shadow: 0 0 12px #58d49a80; }
+    .intro { margin-bottom: 20px; }
+    h1 { margin: 0; font-size: clamp(23px, 3vw, 32px); font-weight: 650; letter-spacing: -.045em; }
+    .intro p { margin: 7px 0 0; color: var(--muted); font-size: 13px; }
+    .workspace { display: grid; grid-template-columns: minmax(340px, .86fr) minmax(470px, 1.14fr); gap: 16px; align-items: stretch; }
+    .panel { min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 15px; background: #101620; box-shadow: 0 12px 40px #0002; }
+    .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; padding: 0 16px; border-bottom: 1px solid var(--line); }
+    .panel-title { display: flex; align-items: center; gap: 9px; font-size: 12px; font-weight: 650; }
+    .file-icon { color: #a89fff; font-size: 15px; }
+    .file-actions { display: flex; align-items: center; gap: 10px; }
+    .file-button { padding: 6px 9px; border: 1px solid #2a3547; border-radius: 7px; color: #c6c1ff; background: #171f2c; font-size: 10px; }
+    .subtle { color: var(--muted); font-size: 11px; }
+    .editor-wrap { padding: 0; }
+    textarea { display: block; width: 100%; height: 442px; min-height: 320px; resize: vertical; padding: 17px 18px; border: 0; outline: none; color: #c4d1e4; background: #0c1119; font: 12px/1.72 "Cascadia Code", "SFMono-Regular", Consolas, monospace; tab-size: 2; }
+    textarea:focus { box-shadow: inset 0 0 0 1px #7466ce66; }
+    .CodeMirror { height: 442px; min-height: 320px; color: #e6e6e6; background: #0c1119; font: 12px/1.72 "Cascadia Code", "SFMono-Regular", Consolas, monospace; }
+    .CodeMirror-gutters { border-right: 1px solid #202938; background: #0c1119; }
+    .CodeMirror-linenumber { color: #58657a; }
+    .CodeMirror-cursor { border-left-color: #d7d9e0; }
+    .CodeMirror-selected { background: #3c3f5b !important; }
+    .editor-foot { display: flex; align-items: center; justify-content: space-between; min-height: 40px; padding: 0 15px; border-top: 1px solid var(--line); color: #748198; font-size: 10px; }
+    .actions { display: flex; gap: 8px; padding: 12px 14px 14px; }
+    button { border: 0; cursor: pointer; transition: transform .14s ease, background .14s ease, opacity .14s ease; }
+    button:hover:not(:disabled) { transform: translateY(-1px); }
+    button:disabled { cursor: wait; opacity: .55; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 37px; padding: 0 13px; border-radius: 9px; font-size: 11px; font-weight: 650; }
+    .btn-secondary { color: #d7deeb; border: 1px solid #2a3547; background: #171f2c; }
+    .btn-primary { color: #11101d; background: #b1a7ff; box-shadow: 0 4px 16px #8070f42c; }
+    .btn-primary:hover:not(:disabled) { background: #c1b9ff; }
+    #status { min-height: 18px; padding: 0 15px 13px; color: var(--muted); font-size: 11px; }
+    #status[data-state="error"] { color: #ff9a9a; }
+    #status[data-state="success"] { color: #72dfac; }
+    .header-status { display: flex; max-width: 68%; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 7px; }
+    .local-badge { max-width: 100%; }
+    .local-badge .badge-text { max-width: 250px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .dot[data-state="checking"] { background: #e9bd68; box-shadow: 0 0 12px #e9bd6880; }
+    .dot[data-state="software"], .dot[data-state="unavailable"] { background: #ef7e79; box-shadow: 0 0 12px #ef7e7980; }
+    .progress-box { margin: 0 14px 12px; padding: 10px 11px; border: 1px solid #283244; border-radius: 9px; background: #0c1119; }
+    .progress-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 7px; color: #aeb8c9; font-size: 10px; }
+    .progress-track { height: 6px; overflow: hidden; border-radius: 99px; background: #202938; }
+    .progress-fill { width: 0; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #8172ee, #54d4b2); transition: width .25s ease; }
+    .progress-box[hidden] { display: none; }
+    .preview-panel { display: flex; flex-direction: column; }
+    .preview-top { display: flex; align-items: center; gap: 5px; }
+    .window-dots { display: flex; gap: 5px; margin-right: 7px; }
+    .window-dots i { width: 7px; height: 7px; border-radius: 50%; background: #566174; }
+    .window-dots i:nth-child(1) { background: #ef7e79; } .window-dots i:nth-child(2) { background: #e9bd68; } .window-dots i:nth-child(3) { background: #71c791; }
+    .preview-stage { display: flex; flex: 1; align-items: center; justify-content: center; min-height: 300px; padding: 22px; background: radial-gradient(ellipse at 50% 42%, #1a2030 0, #0c1119 70%); }
+    iframe { display: block; width: min(100%, 640px); height: auto; aspect-ratio: 16 / 9; border: 1px solid #283244; border-radius: 8px; background: #080b12; box-shadow: 0 16px 36px #0005; }
+    .preview-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 45px; padding: 0 15px; border-top: 1px solid var(--line); color: var(--muted); font-size: 10px; }
+    .preview-controls { padding: 11px 15px 8px; border-top: 1px solid var(--line); }
+    .timeline-row { display: grid; grid-template-columns: auto auto minmax(90px, 1fr); align-items: center; gap: 10px; }
+    .timeline-button { min-width: 70px; min-height: 30px; padding: 0 10px; border: 1px solid #393555; border-radius: 7px; color: #d8d2ff; background: #1a1930; font-size: 10px; font-weight: 650; }
+    .time-readout { color: #b7c1d1; font: 10px ui-monospace, Consolas, monospace; white-space: nowrap; }
+    #timeline { width: 100%; accent-color: #9a8cff; cursor: pointer; }
+    .keyboard-hint { padding: 4px 0 0 81px; color: #66748a; font-size: 9px; }
+    #downloadArea a { display: inline-flex; align-items: center; gap: 6px; color: #c1b9ff; font-weight: 650; text-decoration: none; }
+    #downloadArea a:hover { color: #e2deff; }
+    .export-controls { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding: 0 14px 13px; }
+    .setting { display: flex; min-width: 0; flex-direction: column; gap: 5px; color: var(--muted); font-size: 10px; }
+    .setting select, .setting input { width: 100%; min-height: 34px; padding: 0 8px; border: 1px solid #283244; border-radius: 7px; outline: 0; color: #dbe4f2; background: #0c1119; font-size: 11px; }
+    .setting select:focus, .setting input:focus { border-color: #8070f4; }
+    .hint { margin: 13px 2px 0; color: #68758a; font-size: 10px; line-height: 1.6; }
+    kbd { padding: 2px 5px; border: 1px solid #303a4b; border-radius: 4px; color: #a9b4c5; background: #111823; font: inherit; }
+    @media (max-width: 900px) { .shell { padding: 21px 20px 28px; } .workspace { grid-template-columns: 1fr; } textarea, .CodeMirror { height: 360px; } .preview-stage { min-height: unset; } }
+    @media (max-width: 520px) { .shell { padding: 17px 12px 22px; } header { margin-bottom: 22px; } .workspace { gap: 12px; } .actions { flex-wrap: wrap; } .export-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); } .panel-head { padding-inline: 12px; } }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header>
+      <div class="brand"><div class="brand-mark">✳</div><div><div class="brand-name">Frameforge</div><div class="brand-sub">THREE.JS SCENE STUDIO</div></div></div>
+      <div class="header-status">
+        <div class="local-badge" title="Browser WebGL adapter"><span class="dot" id="gpuDot" data-state="checking"></span><span class="badge-text" id="gpuStatus">Checking graphics adapter…</span></div>
+        <div class="local-badge" title="FFmpeg AMD hardware encoder"><span class="dot" id="encoderDot" data-state="checking"></span><span class="badge-text" id="encoderStatus">Checking AMD encoder…</span></div>
+      </div>
+    </header>
+    <section class="intro"><h1>Bring your scene to life.</h1><p>Write a Three.js scene, preview it live, and export a polished MP4.</p></section>
+    <section class="workspace">
+      <article class="panel">
+        <div class="panel-head"><div class="panel-title"><span class="file-icon">▤</span> <span id="fileName">main.js</span></div><div class="file-actions"><span class="subtle">JavaScript · ES module</span><button type="button" class="file-button" id="openFileBtn">Open JS file</button><input id="jsFileInput" type="file" accept=".js,.mjs,text/javascript,application/javascript" hidden></div></div>
+        <div class="editor-wrap"><textarea id="code" spellcheck="false" aria-label="Scene JavaScript code"></textarea></div>
+        <div class="editor-foot"><span>SCENE SOURCE</span><span id="lineCount">1 line</span></div>
+        <div class="actions"><button class="btn btn-secondary" id="previewBtn">▶&nbsp; Run preview</button><button class="btn btn-primary" id="renderBtn">◉&nbsp; Render MP4</button></div>
+        <div class="export-controls" aria-label="Video export settings">
+          <label class="setting" for="aspectRatio">Aspect ratio<select id="aspectRatio"><option value="16:9">16:9 Landscape</option><option value="9:16">9:16 Portrait</option><option value="1:1">1:1 Square</option><option value="4:3">4:3 Classic</option><option value="3:4">3:4 Portrait</option></select></label>
+          <label class="setting" for="quality">Quality<select id="quality"><option value="720p">720p</option><option value="1080p">1080p</option><option value="1440p">1440p</option><option value="4k">4K</option></select></label>
+          <label class="setting" for="fps">Frame rate<select id="fps"><option value="24">24 FPS</option><option value="30" selected>30 FPS</option><option value="60">60 FPS</option></select></label>
+          <label class="setting" for="duration">Duration (sec)<input id="duration" type="number" min="1" max="60" step="1" value="3"></label>
+        </div>
+        <div class="progress-box" id="renderProgress" hidden>
+          <div class="progress-heading"><span id="progressLabel">Preparing render…</span><span id="progressPercent">0%</span></div>
+          <div class="progress-track" role="progressbar" aria-label="Render progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="progress-fill" id="progressFill"></div></div>
+        </div>
+        <div id="status" role="status" aria-live="polite">Ready when you are.</div>
+      </article>
+      <article class="panel preview-panel">
+        <div class="panel-head"><div class="panel-title"><span class="window-dots"><i></i><i></i><i></i></span> Live preview</div><span class="subtle" id="previewInfo">16:9 · 640 × 360</span></div>
+        <div class="preview-stage"><iframe id="preview" title="Sandboxed Three.js scene preview" src="/runner.html" sandbox="allow-scripts" tabindex="0"></iframe></div>
+        <div class="preview-controls">
+          <div class="timeline-row"><button type="button" class="timeline-button" id="playPauseBtn" aria-label="Play preview">▶ Play</button><span class="time-readout" id="previewClock">00:00.00 / 00:03.00</span><input id="timeline" type="range" min="0" max="3" step="0.033333" value="0" aria-label="Preview timeline"></div>
+          <div class="keyboard-hint">← / → step one frame · Space play or pause</div>
+        </div>
+        <div class="preview-foot"><span id="downloadArea">Preview canvas · WebGL</span><span id="exportInfo">720p · 1280 × 720 · 30 FPS</span></div>
+      </article>
+    </section>
+    <p class="hint">Your scene code runs in an isolated preview. Export uses deterministic frame stepping, then encodes an H.264 MP4. Example scenes receive <kbd>THREE</kbd>, <kbd>scene</kbd>, <kbd>camera</kbd>, and <kbd>renderer</kbd> in <kbd>createScene()</kbd>.</p>
+  </main>
+  <script src="/node_modules/codemirror/lib/codemirror.js"></script>
+  <script src="/node_modules/codemirror/mode/javascript/javascript.js"></script>
+  <script type="module">
+    import { getAspectDimensions, resolveOutputDimensions } from '/render-settings.js';
+    const example = `export function createScene({ THREE, scene, camera }) {
+  scene.background = new THREE.Color(0x10131e);
+  scene.add(new THREE.HemisphereLight(0xbacbff, 0x1c2230, 2));
+  const key = new THREE.DirectionalLight(0xffffff, 3);
+  key.position.set(3, 4, 5);
+  scene.add(key);
+
+  const material = new THREE.MeshStandardMaterial({
+    color: 0x8b7bff, metalness: 0.28, roughness: 0.25
+  });
+  const cube = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), material);
+  scene.add(cube);
+  camera.position.set(0, 1.4, 4.5);
+  camera.lookAt(0, 0, 0);
+
+  return {
+    update(time) {
+      cube.rotation.x = time * 0.38;
+      cube.rotation.y = time * 0.62;
+      cube.position.y = Math.sin(time * 1.4) * 0.16;
+    }
+  };
+}`;
+    const iframe = document.querySelector('#preview');
+    const codeEl = document.querySelector('#code');
+    const statusEl = document.querySelector('#status');
+    const renderBtn = document.querySelector('#renderBtn');
+    const previewBtn = document.querySelector('#previewBtn');
+    const playPauseBtn = document.querySelector('#playPauseBtn');
+    const timelineEl = document.querySelector('#timeline');
+    const previewClock = document.querySelector('#previewClock');
+    const durationEl = document.querySelector('#duration');
+    const fileInput = document.querySelector('#jsFileInput');
+    const fileNameEl = document.querySelector('#fileName');
+    const downloadArea = document.querySelector('#downloadArea');
+    const aspectRatioEl = document.querySelector('#aspectRatio');
+    const qualityEl = document.querySelector('#quality');
+    const fpsEl = document.querySelector('#fps');
+    codeEl.value = localStorage.getItem('frameforge-code') || example;
+    const editor = window.CodeMirror.fromTextArea(codeEl, {
+      mode: 'javascript', theme: 'dracula', lineNumbers: true, indentUnit: 2, tabSize: 2,
+      indentWithTabs: false, lineWrapping: false, autofocus: false
+    });
+    const gpuStatusEl = document.querySelector('#gpuStatus');
+    const gpuDot = document.querySelector('#gpuDot');
+    const encoderStatusEl = document.querySelector('#encoderStatus');
+    const encoderDot = document.querySelector('#encoderDot');
+    const progressBox = document.querySelector('#renderProgress');
+    const progressFill = document.querySelector('#progressFill');
+    const progressLabel = document.querySelector('#progressLabel');
+    const progressPercent = document.querySelector('#progressPercent');
+    let previewLoaded = false;
+    let previewLoadInProgress = false;
+    let previewPlaying = false;
+    let previewTime = 0;
+    let pendingSeekTime = null;
+
+    function setStatus(text, state = '') {
+      statusEl.textContent = text;
+      statusEl.dataset.state = state;
+    }
+    function updateLineCount() {
+      const code = editor.getValue();
+      const lines = code.split('\n').length;
+      document.querySelector('#lineCount').textContent = `${lines} ${lines === 1 ? 'line' : 'lines'}`;
+      localStorage.setItem('frameforge-code', code);
+    }
+    function updatePreviewShape() {
+      const { width, height } = getAspectDimensions(aspectRatioEl.value, 640);
+      const stage = iframe.parentElement;
+      const maxWidth = Math.max(100, stage.clientWidth - 44);
+      const maxHeight = Math.max(100, stage.clientHeight - 44);
+      const scale = Math.min(maxWidth / width, maxHeight / height);
+      iframe.style.width = `${Math.floor(width * scale)}px`;
+      iframe.style.height = `${Math.floor(height * scale)}px`;
+      iframe.style.aspectRatio = `${width} / ${height}`;
+      document.querySelector('#previewInfo').textContent = `${aspectRatioEl.value} · ${width} × ${height}`;
+    }
+    function updateExportInfo() {
+      const { width, height } = resolveOutputDimensions(qualityEl.value, aspectRatioEl.value);
+      document.querySelector('#exportInfo').textContent = `${qualityEl.value.toUpperCase()} · ${width} × ${height} · ${fpsEl.value} FPS`;
+    }
+    function formatTime(seconds) {
+      const value = Math.max(0, Number(seconds) || 0);
+      const minutes = Math.floor(value / 60);
+      const remainder = (value % 60).toFixed(2).padStart(5, '0');
+      return `${String(minutes).padStart(2, '0')}:${remainder}`;
+    }
+    function updatePreviewTime(time) {
+      previewTime = Math.max(0, Math.min(Number(durationEl.value) || 3, Number(time) || 0));
+      timelineEl.value = String(previewTime);
+      previewClock.textContent = `${formatTime(previewTime)} / ${formatTime(durationEl.value)}`;
+    }
+    function updatePlayButton() {
+      playPauseBtn.textContent = previewPlaying ? '⏸ Pause' : '▶ Play';
+      playPauseBtn.setAttribute('aria-label', previewPlaying ? 'Pause preview' : 'Play preview');
+    }
+    function postPreviewMessage(type, data = {}) {
+      iframe.contentWindow?.postMessage({ type, ...data }, '*');
+    }
+    function configureTimeline() {
+      const duration = Math.max(1, Number(durationEl.value) || 3);
+      const fps = Math.max(1, Number(fpsEl.value) || 30);
+      timelineEl.max = String(duration);
+      timelineEl.step = String(1 / fps);
+      timelineEl.setAttribute('aria-valuetext', `${formatTime(previewTime)} of ${formatTime(duration)}`);
+      previewClock.textContent = `${formatTime(previewTime)} / ${formatTime(duration)}`;
+      if (previewTime > duration) updatePreviewTime(duration);
+    }
+    function loadPreview(autoPlay = true) {
+      setStatus('Loading scene…');
+      previewLoaded = false;
+      previewLoadInProgress = true;
+      previewPlaying = false;
+      updatePlayButton();
+      const dimensions = getAspectDimensions(aspectRatioEl.value, 640);
+      postPreviewMessage('load', {
+        id: crypto.randomUUID(), code: editor.getValue(), ...dimensions,
+        duration: Number(durationEl.value) || 3,
+        fps: Number(fpsEl.value) || 30,
+        time: previewTime,
+        autoPlay
+      });
+    }
+    function seekPreview(time) {
+      const duration = Number(durationEl.value) || 3;
+      const target = Math.max(0, Math.min(duration, Number(time) || 0));
+      previewPlaying = false;
+      updatePlayButton();
+      updatePreviewTime(target);
+      if (!previewLoaded) {
+        pendingSeekTime = target;
+        if (!previewLoadInProgress) loadPreview(false);
+        return;
+      }
+      postPreviewMessage('seek', { time: target });
+    }
+    function handlePlaybackShortcut(key, timeOverride) {
+      if (key === 'ArrowLeft' || key === 'ArrowRight') {
+        const step = 1 / (Number(fpsEl.value) || 30);
+        seekPreview(Number.isFinite(timeOverride) ? timeOverride : previewTime + (key === 'ArrowLeft' ? -step : step));
+      } else if (key === ' ') {
+        if (!previewLoaded) loadPreview(true);
+        else postPreviewMessage(previewPlaying ? 'pause' : 'play');
+      }
+    }
+    async function loadJsFile(file) {
+      if (!file || !/\.(?:m?js)$/i.test(file.name)) {
+        setStatus('Choose a .js or .mjs scene file.', 'error');
+        return;
+      }
+      if (file.size > 1_000_000) {
+        setStatus('Scene files must be smaller than 1 MB.', 'error');
+        return;
+      }
+      try {
+        editor.setValue(await file.text());
+        fileNameEl.textContent = file.name;
+        fileNameEl.title = file.name;
+        setStatus(`Loaded ${file.name}. Run the preview to see it.`, 'success');
+      } catch (error) {
+        setStatus(`Could not open that file: ${error.message}`, 'error');
+      }
+    }
+    editor.on('change', updateLineCount);
+    updateLineCount();
+    for (const control of [aspectRatioEl, qualityEl, fpsEl]) control.addEventListener('change', () => {
+      updatePreviewShape();
+      updateExportInfo();
+    });
+    fpsEl.addEventListener('change', () => {
+      configureTimeline();
+      postPreviewMessage('set-fps', { fps: Number(fpsEl.value) || 30 });
+    });
+    durationEl.addEventListener('input', () => {
+      configureTimeline();
+      postPreviewMessage('set-duration', { duration: Number(durationEl.value) || 3 });
+    });
+    configureTimeline();
+    window.addEventListener('resize', updatePreviewShape);
+    new ResizeObserver(updatePreviewShape).observe(iframe.parentElement);
+    updatePreviewShape();
+    updateExportInfo();
+
+    function showGpuStatus(gpu) {
+      gpuDot.dataset.state = gpu.hardwareActive ? 'active' : 'software';
+      const label = gpu.amdRecognized
+        ? (gpu.hardwareActive ? 'AMD GPU · active' : 'AMD detected · software rendering')
+        : (gpu.hardwareActive ? `GPU active · ${gpu.renderer}` : 'Hardware GPU not active');
+      gpuStatusEl.textContent = label;
+      gpuStatusEl.title = `${gpu.vendor} · ${gpu.renderer}`;
+    }
+
+    window.addEventListener('message', (event) => {
+      if (event.source !== iframe.contentWindow || !event.data) return;
+      if (event.data.type === 'error') {
+        previewLoadInProgress = false;
+        previewLoaded = false;
+        previewPlaying = false;
+        updatePlayButton();
+        setStatus(`Scene error: ${event.data.message}`, 'error');
+      }
+      if (event.data.type === 'loaded') {
+        previewLoaded = true;
+        previewLoadInProgress = false;
+        updatePreviewTime(event.data.time ?? previewTime);
+        setStatus('Preview is ready.', 'success');
+        if (pendingSeekTime !== null) {
+          const target = pendingSeekTime;
+          pendingSeekTime = null;
+          seekPreview(target);
+        }
+      }
+      if (event.data.type === 'playing') {
+        previewLoaded = true;
+        previewPlaying = true;
+        updatePreviewTime(event.data.time);
+        updatePlayButton();
+      }
+      if (event.data.type === 'paused') {
+        previewPlaying = false;
+        updatePreviewTime(event.data.time);
+        updatePlayButton();
+      }
+      if (event.data.type === 'tick' || event.data.type === 'rendered') updatePreviewTime(event.data.time);
+      if (event.data.type === 'keyboard') handlePlaybackShortcut(event.data.key, event.data.time);
+      if (event.data.type === 'gpu-status') showGpuStatus(event.data.gpu);
+    });
+
+    function requestGpuStatus() {
+      iframe.contentWindow?.postMessage({ type: 'ping' }, '*');
+    }
+    iframe.addEventListener('load', requestGpuStatus);
+    requestGpuStatus();
+    fetch('/api/gpu').then((response) => response.json()).then(({ encoder }) => {
+      encoderDot.dataset.state = encoder.available ? 'active' : 'unavailable';
+      encoderStatusEl.textContent = encoder.available ? 'AMD encoder · ready' : 'AMD encoder unavailable · CPU fallback';
+      encoderStatusEl.title = encoder.reason || encoder.label;
+    }).catch(() => {
+      encoderDot.dataset.state = 'unavailable';
+      encoderStatusEl.textContent = 'AMD encoder status unavailable';
+    });
+
+    function updateProgress(progress) {
+      const value = Math.max(0, Math.min(100, Number(progress.percent) || 0));
+      progressFill.style.width = `${value}%`;
+      progressPercent.textContent = `${value}%`;
+      progressLabel.textContent = progress.stage || 'Rendering…';
+      progressBox.querySelector('[role="progressbar"]').setAttribute('aria-valuenow', value);
+    }
+    async function refreshProgress() {
+      try {
+        const response = await fetch('/api/render/progress');
+        if (response.ok) {
+          const progress = await response.json();
+          updateProgress(progress);
+          if (progress.gpu) showGpuStatus(progress.gpu);
+        }
+      } catch { /* Keep the last reported progress while a poll retries. */ }
+    }
+
+    previewBtn.addEventListener('click', () => loadPreview(true));
+    playPauseBtn.addEventListener('click', () => {
+      if (!previewLoaded) loadPreview(true);
+      else postPreviewMessage(previewPlaying ? 'pause' : 'play');
+    });
+    timelineEl.addEventListener('input', () => seekPreview(Number(timelineEl.value)));
+    window.addEventListener('keydown', (event) => {
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      const target = event.target;
+      if (target.closest?.('.CodeMirror, input, select, textarea, button, a, [contenteditable="true"]')) return;
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight' || event.key === ' ') {
+        event.preventDefault();
+        handlePlaybackShortcut(event.key);
+      }
+    });
+    document.querySelector('#openFileBtn').addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', async () => {
+      await loadJsFile(fileInput.files?.[0]);
+      fileInput.value = '';
+    });
+    const editorSurface = editor.getWrapperElement();
+    editorSurface.addEventListener('dragover', (event) => {
+      if (event.dataTransfer?.files?.length) event.preventDefault();
+    });
+    editorSurface.addEventListener('drop', async (event) => {
+      const file = event.dataTransfer?.files?.[0];
+      if (!file) return;
+      event.preventDefault();
+      await loadJsFile(file);
+    });
+
+    renderBtn.addEventListener('click', async () => {
+      renderBtn.disabled = previewBtn.disabled = true;
+      downloadArea.textContent = 'Preparing render…';
+      progressBox.hidden = false;
+      updateProgress({ percent: 0, stage: 'Preparing render…' });
+      setStatus('Rendering frames and encoding MP4…');
+      const progressTimer = setInterval(refreshProgress, 400);
+      refreshProgress();
+      try {
+        const duration = Number(durationEl.value);
+        const response = await fetch('/api/render', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code: editor.getValue(), fps: Number(fpsEl.value), duration, quality: qualityEl.value, aspectRatio: aspectRatioEl.value })
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Render failed.');
+        clearInterval(progressTimer);
+        updateProgress({ percent: 100, stage: `Complete · ${data.encoder === 'h264_amf' ? 'AMD GPU encoder used' : 'CPU encoder used'}` });
+        setStatus(`Your ${data.width} × ${data.height} video is ready to download.`, 'success');
+        downloadArea.innerHTML = `<a href="${data.videoUrl}" download>↓&nbsp; Download MP4</a>`;
+      } catch (error) {
+        clearInterval(progressTimer);
+        updateProgress({ percent: 0, stage: 'Render failed' });
+        setStatus(error.message, 'error');
+        downloadArea.textContent = 'Preview canvas · WebGL';
+      } finally {
+        renderBtn.disabled = previewBtn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

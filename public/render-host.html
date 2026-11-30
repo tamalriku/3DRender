@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #080b12; }
+    iframe { display: block; width: 100vw; height: 100vh; border: 0; }
+  </style>
+</head>
+<body>
+  <iframe id="runner" title="Isolated render surface" src="/runner.html" sandbox="allow-scripts"></iframe>
+  <script>
+    window.addEventListener('message', (event) => {
+      if (event.source !== document.querySelector('#runner').contentWindow) return;
+      if (event.data?.type === 'gpu-status') window.renderGpuStatus = event.data.gpu;
+    });
+  </script>
+</body>
+</html>
