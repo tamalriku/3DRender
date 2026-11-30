@@ -1,31 +1,60 @@
-# Frameforge — Three.js Scene Studio
+# 🎬 Frameforge
 
-Frameforge is a local browser app for building and previewing Three.js scenes, stepping through their animation frame by frame, and exporting MP4 videos. It includes a JavaScript editor, a sandboxed WebGL preview, configurable video output, render progress, and optional GPU accelerated encoding.
+<div align="center">
 
-This guide covers installation, everyday use, the scene authoring contract, rendering behavior, API endpoints, and troubleshooting.
+### A creative studio for Three.js scenes
 
-## What the app does
+Write a scene, bring it to life in the preview, and turn it into a polished MP4 — all from your own computer.
 
-- Edits JavaScript with syntax highlighting, line numbers, and local browser autosave.
-- Opens `.js` and `.mjs` files with the **Open JS file** button or by dropping a file onto the editor. Scene files are limited to 1 MB.
-- Runs a scene in an isolated preview frame and supports play, pause, timeline seeking, and single-frame stepping with the **‹ / ›** buttons or the left and right arrow keys.
-- Detects common numeric duration declarations in scene code and updates the Duration control automatically. You can also set the duration manually.
-- Captures deterministic frames and exports them as an H.264 MP4.
-- Reports the WebGL graphics adapter and available FFmpeg hardware encoders.
-- Uses NVIDIA NVENC or AMD AMF when available, with another available hardware encoder or the CPU encoder as a fallback.
+![Node.js 20+](https://img.shields.io/badge/Node.js-20%2B-339933?logo=node.js&logoColor=white)
+![Three.js](https://img.shields.io/badge/Three.js-0.180-111111?logo=threedotjs&logoColor=white)
+![H.264 MP4](https://img.shields.io/badge/Export-H.264%20MP4-8b5cf6)
+![GPU encoding](https://img.shields.io/badge/GPU-NVENC%20%7C%20AMF-06a77d)
 
-## Requirements
+</div>
+
+> ✨ **The short version:** edit JavaScript, preview and step through frames, choose your video format, then export. NVIDIA and AMD hardware encoders are used when available, with a CPU fallback.
+
+## 🧭 Find your way
+
+[🚀 Install](#-install-and-run) · [🎞️ Use the studio](#-use-the-studio) · [🧩 Write a scene](#-scene-authoring-contract) · [⚡ GPU support](#-gpu-detection-and-encoding) · [🔌 API](#-http-api) · [🛠️ Troubleshooting](#-troubleshooting)
+
+## ✨ What you can make
+
+- 🎨 **Code with color.** A JavaScript editor with syntax highlighting, line numbers, and autosave in your browser.
+- 📂 **Bring your own scene.** Open or drop a `.js` / `.mjs` file (up to 1 MB).
+- ▶ **Shape the motion.** Preview, play, pause, scrub the timeline, and step frame by frame with **‹ / ›** or the arrow keys.
+- ⏱️ **Skip the guesswork.** Numeric scene durations are detected and copied into the Duration setting.
+- 🎥 **Choose your finish.** Export deterministic H.264 MP4 at your preferred shape, resolution, and frame rate.
+- 🚀 **See what is accelerating.** Check the active WebGL adapter, available encoders, and render progress.
+
+```mermaid
+flowchart LR
+    A[✍️ Write or open a scene] --> B[🖼️ Preview and refine]
+    B --> C[📐 Choose shape, quality, FPS]
+    C --> D[⚙️ Capture deterministic frames]
+    D --> E[⚡ NVENC / AMF / CPU encode]
+    E --> F[🎬 Download MP4]
+    style A fill:#27234a,stroke:#9a8cff,color:#fff
+    style B fill:#172a3d,stroke:#5ab8f5,color:#fff
+    style C fill:#17392f,stroke:#5bd6a2,color:#fff
+    style D fill:#392b1b,stroke:#ffbb66,color:#fff
+    style E fill:#30203d,stroke:#ce8cff,color:#fff
+    style F fill:#15372d,stroke:#56d99b,color:#fff
+```
+
+## 📦 Requirements
 
 - Node.js 20 or newer
 - FFmpeg available on `PATH` (including an H.264 encoder) or the `FFMPEG_PATH` environment variable set to its executable
 - Playwright Chromium, installed with the setup command below
 - A graphics driver and browser-supported WebGL adapter for hardware accelerated scene rendering
 
-Hardware video encoding is optional. NVIDIA encoding needs an FFmpeg build with `h264_nvenc` support and a working NVIDIA driver. AMD encoding needs a build with `h264_amf` support and a working AMD driver. If neither can start, the app attempts to encode with `libx264` on the CPU.
+> 💡 Hardware video encoding is optional. NVIDIA needs FFmpeg’s `h264_nvenc` encoder and a working NVIDIA driver. AMD needs `h264_amf` and a working AMD driver. If neither is available, Frameforge can encode with `libx264` on the CPU.
 
-## Install and run
+## 🚀 Install and run
 
-From the project folder, run these commands in PowerShell:
+Open PowerShell in the project folder and run:
 
 ```powershell
 npm install
@@ -33,7 +62,7 @@ npx playwright install chromium
 npm start
 ```
 
-Then open [http://127.0.0.1:3000](http://127.0.0.1:3000). Keep the terminal running while using the studio. Press `Ctrl+C` in that terminal to stop the server.
+Then open **[http://127.0.0.1:3000](http://127.0.0.1:3000)**. Keep the terminal open while Frameforge is running; press `Ctrl+C` there when you’re done.
 
 If FFmpeg is installed but not on `PATH`, set its executable path before starting the app:
 
@@ -42,15 +71,15 @@ $env:FFMPEG_PATH = 'C:\tools\ffmpeg\bin\ffmpeg.exe'
 npm start
 ```
 
-## Use the studio
+## 🎞️ Use the studio
 
-### Load or edit a scene
+### 📂 Load or edit a scene
 
 Write code in the left editor, select **Open JS file**, or drag a JavaScript file onto the editor. The editor autosaves the source in this browser’s local storage. The app does not upload your source to an external service.
 
 Select **Run preview** to load the current source. Fix any error shown in the status area, then run it again. The preview controls let you play or pause, scrub the timeline, and step one frame at a time. Click inside the preview to give it keyboard focus before using ← or →. The adjacent **‹** and **›** buttons step frames without needing keyboard focus.
 
-### Set the output
+### 📐 Set the output
 
 Choose the output shape, resolution, frame rate, and clip duration before selecting **Render MP4**.
 
@@ -61,7 +90,7 @@ Choose the output shape, resolution, frame rate, and clip duration before select
 | Frame rate | 24, 30, 60 FPS | The selected rate is used for deterministic frame sampling and export |
 | Duration | 1–60 seconds | Accepts tenths of a second; numeric duration declarations in the scene can update this field |
 
-Example dimensions:
+Here are the exact dimensions for the most-used shapes:
 
 | Quality | 16:9 landscape | 9:16 portrait |
 | --- | --- | --- |
@@ -72,7 +101,7 @@ Example dimensions:
 
 After rendering, use the **Download MP4** link under the preview. The render progress display reports frame capture, encoding, and the encoder that completed the export.
 
-### Automatic duration detection
+### ⏱️ Automatic duration detection
 
 The editor looks for a numeric duration in common scene patterns, including:
 
@@ -84,7 +113,7 @@ const clipDuration = 12;
 
 Supported patterns include `CONFIG.duration`, a `DURATION`/`CLIP_DURATION`/`VIDEO_DURATION` constant, `clipDuration` or `videoDuration`, a numeric `duration` constant, and a numeric `duration:` property. Values must be from 1 to 60 seconds. If a scene calculates its duration dynamically or uses another naming convention, enter it in the Duration field yourself.
 
-## Scene authoring contract
+## 🧩 Scene authoring contract
 
 The editor loads the source as an ES module. Export a `createScene` function. Frameforge provides the Three.js module and the scene, camera, and renderer instances:
 
@@ -115,18 +144,18 @@ The renderer and camera are created by the host. Configure the supplied camera (
 
 The preview iframe uses `sandbox="allow-scripts"`. Scene code can render inside its own frame but does not receive access to the parent page’s DOM or local storage.
 
-## GPU detection and encoding
+## ⚡ GPU detection and encoding
 
 Frameforge reports two related things:
 
-1. **Graphics adapter:** Chromium’s WebGL renderer string identifies the adapter used to draw the scene. On Windows, Chromium is launched with D3D11 ANGLE and GPU acceleration flags. Driver availability and system GPU selection determine which adapter Chromium uses.
-2. **Video encoder:** FFmpeg is asked to encode a small test frame with `h264_nvenc` and `h264_amf`. The status badge shows encoders that pass the probe. For an export, Frameforge prefers the encoder matching the detected NVIDIA or AMD adapter, then tries another available hardware encoder, and finally `libx264`.
+1. **🖥️ Graphics adapter:** Chromium’s WebGL renderer string identifies the adapter drawing the scene. On Windows, Chromium uses D3D11 ANGLE and GPU acceleration flags. Drivers and system GPU selection determine which adapter Chromium uses.
+2. **🎞️ Video encoder:** FFmpeg tests `h264_nvenc` and `h264_amf`. The badge lists encoders that pass. For export, Frameforge prefers the encoder matching the detected NVIDIA or AMD adapter, then tries another available hardware encoder, and finally `libx264`.
 
 The GPU badge indicates the WebGL adapter; the encoder badge indicates which FFmpeg hardware encoders are available. The progress message and final render result identify the encoder actually used. Hardware encoding speeds up video compression; it does not replace scene rendering or guarantee that every scene renders faster.
 
 To use a GPU encoder, make sure the installed FFmpeg build includes its encoder and that its driver is installed. A GPU can be visible to WebGL while FFmpeg’s matching encoder is unavailable.
 
-## HTTP API
+## 🔌 HTTP API
 
 The local Express server exposes a small API used by the studio UI:
 
@@ -153,7 +182,7 @@ The render endpoint accepts a JSON body with `code`, `aspectRatio`, `quality`, `
 
 Successful responses include `videoUrl`, `frames`, `width`, `height`, `fps`, and the FFmpeg `encoder` name. Poll `/api/render/progress` while rendering to display progress. Rendered MP4 files are served from `/output/`.
 
-## Project layout
+## 🗂️ Project layout
 
 | Path | Description |
 | --- | --- |
@@ -166,7 +195,7 @@ Successful responses include `videoUrl`, `frames`, `width`, `height`, `fps`, and
 | `spinlaunch-renderer.js` | Self-contained example scene adapted for Frameforge |
 | `output/` | Generated MP4 files; ignored by Git except for `.gitkeep` |
 
-## Tests
+## 🧪 Tests
 
 Run the integration suite with:
 
@@ -176,29 +205,29 @@ npm test
 
 The suite uses Playwright Chromium and FFmpeg. It checks the editor and preview, output dimension settings, render progress, and the resulting MP4. Hardware-specific checks require a machine and FFmpeg build with an active supported GPU adapter/encoder.
 
-## Troubleshooting
+## 🛠️ Troubleshooting
 
-### The preview is blank or reports WebGL errors
+### 🖼️ The preview is blank or reports WebGL errors
 
 - Update the graphics driver and restart the app/browser.
 - Confirm the detected renderer in the GPU badge. A software renderer can be much slower.
 - Close other applications that may be using most of the GPU memory.
 - If Chromium cannot use hardware WebGL on the machine, preview and export may still work through its software renderer, but slowly.
 
-### A scene fails to load
+### 🧩 A scene fails to load
 
 - Confirm it exports `createScene({ THREE, scene, camera, renderer })`.
 - Read the scene error shown below the editor; syntax and runtime errors are reported there.
 - Remove bare imports such as `import * as THREE from 'three'`; use the provided `THREE` parameter.
 - Keep files below the 1 MB source limit and use browser-supported Canvas/WebGL APIs.
 
-### FFmpeg or GPU encoder errors
+### ⚡ FFmpeg or GPU encoder errors
 
 - If FFmpeg is missing, install it and add it to `PATH`, or set `FFMPEG_PATH` before starting Frameforge.
 - The `/api/gpu` probe explains why an NVENC or AMF encoder is unavailable.
 - Verify that your FFmpeg build includes `h264_nvenc` (NVIDIA) or `h264_amf` (AMD), and install the current GPU driver.
 - If hardware encoding fails during the export, Frameforge tries another available encoder and then the CPU encoder. CPU rendering/encoding can take longer, especially at 4K or high frame rates.
 
-### The render takes a long time
+### 🐢 The render takes a long time
 
 Render time depends on scene complexity, resolution, duration, and FPS. A 60-second export at 60 FPS captures up to 3,600 frames. Try a lower resolution or frame rate for a faster draft, then increase the settings for the final render.
