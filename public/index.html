@@ -70,8 +70,9 @@
     iframe { display: block; width: min(100%, 640px); height: auto; aspect-ratio: 16 / 9; border: 1px solid #283244; border-radius: 8px; background: #080b12; box-shadow: 0 16px 36px #0005; }
     .preview-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 45px; padding: 0 15px; border-top: 1px solid var(--line); color: var(--muted); font-size: 10px; }
     .preview-controls { padding: 11px 15px 8px; border-top: 1px solid var(--line); }
-    .timeline-row { display: grid; grid-template-columns: auto auto minmax(90px, 1fr); align-items: center; gap: 10px; }
+    .timeline-row { display: grid; grid-template-columns: auto auto auto auto minmax(90px, 1fr); align-items: center; gap: 7px; }
     .timeline-button { min-width: 70px; min-height: 30px; padding: 0 10px; border: 1px solid #393555; border-radius: 7px; color: #d8d2ff; background: #1a1930; font-size: 10px; font-weight: 650; }
+    .step-button { width: 30px; min-height: 30px; border: 1px solid #303a4b; border-radius: 7px; color: #c5cede; background: #111823; font-size: 15px; }
     .time-readout { color: #b7c1d1; font: 10px ui-monospace, Consolas, monospace; white-space: nowrap; }
     #timeline { width: 100%; accent-color: #9a8cff; cursor: pointer; }
     .keyboard-hint { padding: 4px 0 0 81px; color: #66748a; font-size: 9px; }
@@ -119,8 +120,8 @@
         <div class="panel-head"><div class="panel-title"><span class="window-dots"><i></i><i></i><i></i></span> Live preview</div><span class="subtle" id="previewInfo">16:9 · 640 × 360</span></div>
         <div class="preview-stage"><iframe id="preview" title="Sandboxed Three.js scene preview" src="/runner.html" sandbox="allow-scripts" tabindex="0"></iframe></div>
         <div class="preview-controls">
-          <div class="timeline-row"><button type="button" class="timeline-button" id="playPauseBtn" aria-label="Play preview">▶ Play</button><span class="time-readout" id="previewClock">00:00.00 / 00:03.00</span><input id="timeline" type="range" min="0" max="3" step="0.033333" value="0" aria-label="Preview timeline"></div>
-          <div class="keyboard-hint">Click the preview, then use ← / → to step one frame · Space play or pause</div>
+          <div class="timeline-row"><button type="button" class="step-button" id="previousFrameBtn" aria-label="Previous frame" title="Previous frame (←)">‹</button><button type="button" class="timeline-button" id="playPauseBtn" aria-label="Play preview">▶ Play</button><button type="button" class="step-button" id="nextFrameBtn" aria-label="Next frame" title="Next frame (→)">›</button><span class="time-readout" id="previewClock">00:00.00 / 00:03.00</span><input id="timeline" type="range" min="0" max="3" step="0.033333" value="0" aria-label="Preview timeline"></div>
+          <div class="keyboard-hint">Use the frame buttons or focus the preview and press ← / → · Space play or pause</div>
         </div>
         <div class="preview-foot"><span id="downloadArea">Preview canvas · WebGL</span><span id="exportInfo">720p · 1280 × 720 · 30 FPS</span></div>
       </article>
@@ -161,6 +162,8 @@
     const renderBtn = document.querySelector('#renderBtn');
     const previewBtn = document.querySelector('#previewBtn');
     const playPauseBtn = document.querySelector('#playPauseBtn');
+    const previousFrameBtn = document.querySelector('#previousFrameBtn');
+    const nextFrameBtn = document.querySelector('#nextFrameBtn');
     const timelineEl = document.querySelector('#timeline');
     const previewClock = document.querySelector('#previewClock');
     const durationEl = document.querySelector('#duration');
@@ -428,6 +431,8 @@
     }
 
     previewBtn.addEventListener('click', () => loadPreview(true));
+    previousFrameBtn.addEventListener('click', () => handlePlaybackShortcut('ArrowLeft'));
+    nextFrameBtn.addEventListener('click', () => handlePlaybackShortcut('ArrowRight'));
     playPauseBtn.addEventListener('click', () => {
       if (!previewLoaded) loadPreview(true);
       else postPreviewMessage(previewPlaying ? 'pause' : 'play');
@@ -436,7 +441,7 @@
     window.addEventListener('keydown', (event) => {
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       const target = event.target;
-      if (target.closest?.('.CodeMirror, input, select, textarea, button, a, [contenteditable="true"]')) return;
+      if (target.closest?.('.CodeMirror, input:not([type="range"]), select, textarea, [contenteditable="true"]')) return;
       if (event.key === 'ArrowLeft' || event.key === 'ArrowRight' || event.key === ' ') {
         event.preventDefault();
         handlePlaybackShortcut(event.key);
