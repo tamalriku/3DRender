@@ -55,16 +55,16 @@ flowchart LR
 
 ## 🚀 Install and run
 
-Install Node.js 22.19 or newer first; npm runs on Node.js and cannot install its own runtime.
-
-Clone the repository, open a terminal in the project folder, and run:
+Clone the repository, open a terminal in the project folder, and use the setup launcher for your system:
 
 ```powershell
-npm ci
+.\setup.ps1
 npm start
 ```
 
-`npm ci` installs the exact dependency versions recorded in `package-lock.json`, including the `hyperframes` CLI, `@hyperframes/player`, Three.js, Express, Multer, CodeMirror, and Playwright. During installation it also downloads matching FFmpeg and FFprobe binaries for the current platform, plus both browser runtimes: Playwright Chromium for the Three.js editor/tests and HyperFrames’ pinned Chromium for HyperFrames preview/rendering. A separate FFmpeg or browser installation is not needed for a standard setup. These binaries are installed in local caches or `node_modules`; they are not committed to Git. Internet access is required for the initial install. If you need to repair or refresh browser downloads later, run `npm run setup:browsers`.
+On macOS or Linux, run `bash ./setup.sh`, then `npm start`. The launchers check for Node.js 22.19 or newer. If it is missing or too old, they download the latest compatible Node.js 22 runtime into the ignored `.runtime` project folder, verify the archive checksum, and run `npm ci` with it. They do not change the system-wide Node.js installation or require administrator access. If Node.js is already supported, the launcher uses it. You can also run `npm ci` directly; its preinstall check stops with a clear message when Node.js is too old.
+
+`npm ci` installs the exact dependency versions recorded in `package-lock.json`, including the `hyperframes` CLI, `@hyperframes/player`, Three.js, Express, Multer, CodeMirror, and Playwright. During installation it also downloads matching FFmpeg and FFprobe binaries for the current platform, plus both browser runtimes: Playwright Chromium for the Three.js editor/tests and HyperFrames’ pinned Chromium for HyperFrames preview/rendering. A separate FFmpeg or browser installation is not needed for a standard setup. These binaries are installed in local caches or `node_modules`; they are not committed to Git. Internet access is required for the initial setup. If you need to repair or refresh browser downloads later, run `npm run setup:browsers`.
 
 The npm FFmpeg package includes common CPU and hardware encoders. Frameforge prefers a working FFmpeg already on `PATH`, which allows a machine’s custom build and its available NVIDIA NVENC or AMD AMF encoders to be used. If no system FFmpeg is available, it falls back to the npm-installed binary. FFmpeg and FFprobe packages download upstream GPL-3.0-or-later builds during installation; their license and build information are included beside each binary under `node_modules`.
 

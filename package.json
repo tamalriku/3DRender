@@ -7,6 +7,7 @@
     "node": ">=22.19.0"
   },
   "scripts": {
+    "preinstall": "node scripts/check-node.js",
     "start": "node server.js",
     "setup:browsers": "playwright install chromium && hyperframes browser ensure",
     "postinstall": "npm run setup:browsers",
