@@ -10,3 +10,12 @@
 .kokoro-summary-meta{color:#8795aa;font-size:8px;text-align:right}
 .kokoro-voice-list{max-height:440px;overflow:auto;padding:0 8px 8px}
 .kokoro-voice-list .voice-card{background:#111923}
+.voice-card.selected{border:1px solid #63d8e8;border-left-width:3px;background:linear-gradient(105deg,#12313a,#18243b);box-shadow:0 0 0 2px #63d8e833,0 7px 20px #0005}
+.voice-card.selected .voice-name{color:#fff}
+.voice-card.selected .voice-sub{color:#c0d5e7}
+.voice-card.selected .voice-avatar{border-color:#63d8e8;background:linear-gradient(145deg,#1b5962,#28335b);color:#e6ffff}
+.voice-card.selected .voice-actions .select-voice{border-color:#72deeb;background:#72deeb;color:#07171d;font-weight:750}
+.topbar{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}
+.topbar .app-nav{justify-self:center;margin-left:0}
+.topbar .service-state{justify-self:end;margin-left:0}
+@media(max-width:760px){.topbar{grid-template-columns:minmax(0,1fr) auto;row-gap:12px}.topbar .app-nav{grid-column:1 / -1;grid-row:2;justify-self:center}.topbar .service-state{grid-column:2;grid-row:1;width:auto;justify-self:end}}

@@ -15,6 +15,9 @@
     button, textarea, select, input { font: inherit; }
     .shell { max-width: 1600px; margin: auto; padding: 28px 34px 34px; }
     header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 28px; }
+    .app-header { display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); align-items: center; }
+    .app-header .app-nav { justify-self: center; }
+    .app-header .header-status { justify-self: end; max-width: 100%; }
     .brand { display: flex; align-items: center; gap: 12px; }
     .brand-mark { width: 38px; height: 38px; display: grid; place-items: center; border: 1px solid #373257; border-radius: 12px; color: #c8c1ff; background: linear-gradient(145deg,#262248,#151727); font-size: 19px; }
     .brand-name { font-size: 15px; font-weight: 700; letter-spacing: -.02em; }
@@ -89,12 +92,13 @@
     .hint { margin: 13px 2px 0; color: #68758a; font-size: 10px; line-height: 1.6; }
     kbd { padding: 2px 5px; border: 1px solid #303a4b; border-radius: 4px; color: #a9b4c5; background: #111823; font: inherit; }
     @media (max-width: 900px) { .shell { padding: 21px 20px 28px; } header { flex-wrap: wrap; } .workspace { grid-template-columns: 1fr; } textarea, .CodeMirror { height: 360px; } .preview-stage { min-height: unset; } }
+    @media (max-width: 680px) { .app-header { grid-template-columns: 1fr auto; row-gap: 12px; } .app-header .app-nav { grid-column: 1 / -1; grid-row: 2; justify-self: center; } .app-header .header-status { grid-column: 2; grid-row: 1; } }
     @media (max-width: 520px) { .shell { padding: 17px 12px 22px; } header { margin-bottom: 22px; } .workspace { gap: 12px; } .actions { flex-wrap: wrap; } .export-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); } .panel-head { padding-inline: 12px; } }
   </style>
 </head>
 <body>
   <main class="shell">
-    <header>
+    <header class="app-header">
       <div class="brand"><div class="brand-mark">✳</div><div><div class="brand-name">Frameforge</div><div class="brand-sub">THREE.JS SCENE STUDIO</div></div></div>
       <nav class="app-nav" aria-label="Studio pages"><a href="/" aria-current="page">Three.js</a><a href="/hyperframes">HyperFrames</a><a href="/voice-studio">Voice Studio</a></nav>
       <div class="header-status">

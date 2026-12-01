@@ -15,6 +15,8 @@
     button, textarea, select, input { font: inherit; }
     .shell { max-width: 1600px; margin: auto; padding: 26px 32px 34px; }
     header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 15px; margin-bottom: 25px; }
+    .app-header { display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); align-items: center; }
+    .app-header .app-nav { grid-column: 2; justify-self: center; }
     .brand { display: flex; align-items: center; gap: 12px; }
     .brand-mark { width: 38px; height: 38px; display: grid; place-items: center; border: 1px solid #373257; border-radius: 12px; color: #c8c1ff; background: linear-gradient(145deg,#262248,#151727); font-size: 19px; }
     .brand-name { font-size: 15px; font-weight: 700; letter-spacing: -.02em; }
@@ -88,13 +90,14 @@
     .notice { margin: 13px 0 0; padding: 10px 12px; border: 1px solid #293244; border-radius: 9px; color: #9ba9bf; background: #101620; font-size: 10px; line-height: 1.6; }
     .notice strong { color: #dedaff; }
     @media (max-width: 960px) { .layout { grid-template-columns: 1fr; } .preview-box { min-height: 280px; } }
+    @media (max-width: 600px) { .app-header { grid-template-columns: 1fr auto; row-gap: 12px; } .app-header .app-nav { grid-column: 1 / -1; grid-row: 2; justify-self: center; } }
     @media (max-width: 600px) { .shell { padding: 18px 12px 25px; } .settings { grid-template-columns: 1fr 1fr; } .settings .filename-setting { grid-column: 1 / -1; } .CodeMirror { height: 380px; } }
   </style>
   <script type="module" src="/node_modules/@hyperframes/player/dist/hyperframes-player.js"></script>
 </head>
 <body>
   <main class="shell">
-    <header>
+    <header class="app-header">
       <div class="brand"><div class="brand-mark">✳</div><div><div class="brand-name">Frameforge</div><div class="brand-sub">LOCAL VIDEO STUDIO</div></div></div>
       <nav class="app-nav" aria-label="Studio pages"><a href="/">Three.js</a><a href="/hyperframes" aria-current="page">HyperFrames</a><a href="/voice-studio">Voice Studio</a></nav>
     </header>

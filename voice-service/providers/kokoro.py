@@ -21,6 +21,27 @@ _LANGUAGES = {
     "i": ("it", "Italian"), "j": ("ja", "Japanese"), "p": ("pt", "Brazilian Portuguese"),
     "z": ("zh", "Chinese"),
 }
+_VOICE_STYLES = {
+    "af_alloy": "Clear narration", "af_aoede": "Storytelling", "af_bella": "Expressive narration",
+    "af_heart": "Warm narration", "af_jessica": "Conversational", "af_kore": "Bright explainer",
+    "af_nicole": "Podcast narration", "af_nova": "Energetic narration", "af_river": "Natural conversational",
+    "af_sarah": "Calm narration", "af_sky": "Light, upbeat narration",
+    "am_adam": "Documentary narration", "am_echo": "Calm conversational", "am_eric": "Casual narration",
+    "am_fenrir": "Bold narration", "am_liam": "Friendly narration", "am_michael": "Conversational narration",
+    "am_onyx": "Steady narration", "am_puck": "Playful narration", "am_santa": "Character narration",
+    "bf_alice": "Clear narration", "bf_emma": "Polished narration", "bf_isabella": "Documentary narration",
+    "bf_lily": "Friendly narration", "bm_daniel": "Steady narration", "bm_fable": "Storytelling",
+    "bm_george": "Documentary narration", "bm_lewis": "Conversational narration",
+    "ef_dora": "Expressive narration", "em_alex": "Natural narration", "em_santa": "Character narration",
+    "ff_siwis": "Clear narration", "hf_alpha": "Bright narration", "hf_beta": "Warm narration",
+    "hm_omega": "Steady narration", "hm_psi": "Conversational narration", "if_sara": "Polished narration",
+    "im_nicola": "Natural narration", "jf_alpha": "Bright narration", "jf_gongitsune": "Storytelling",
+    "jf_nezumi": "Soft narration", "jf_tebukuro": "Character narration", "jm_kumo": "Calm narration",
+    "pf_dora": "Expressive narration", "pm_alex": "Natural narration", "pm_santa": "Character narration",
+    "zf_xiaobei": "Warm narration", "zf_xiaoni": "Friendly narration", "zf_xiaoxiao": "Clear narration",
+    "zf_xiaoyi": "Bright narration", "zm_yunjian": "Documentary narration", "zm_yunxi": "Conversational narration",
+    "zm_yunxia": "Calm narration", "zm_yunyang": "Steady narration",
+}
 
 
 def _voice_metadata(voice_id: str) -> dict:
@@ -30,6 +51,7 @@ def _voice_metadata(voice_id: str) -> dict:
         "id": voice_id, "displayName": voice_name,
         "description": f"Kokoro preset voice · {accent}",
         "genderPresentation": "female" if voice_id[1] == "f" else "male",
+        "voiceStyle": _VOICE_STYLES.get(voice_id, "General narration"),
         "ageRange": "unspecified", "accent": accent, "languages": [language],
         "useCases": ["narration", "explainer", "documentary", "podcast"],
         "qualityTier": "standard", "sampleAudioUrl": None, "downloadable": False,

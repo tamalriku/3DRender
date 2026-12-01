@@ -137,19 +137,35 @@ function badgeClass(license) {
 
 function renderVoiceCard(voice, isSelected = false, userVoice = false) {
   const card = document.createElement('article');
+  card.dataset.voiceId = voice.id;
   const available = Boolean(voice.available);
   const language = (voice.languages || []).map((item) => item.toUpperCase()).join(', ');
+  const gender = voice.genderPresentation && voice.genderPresentation !== 'unspecified'
+    ? `${voice.genderPresentation[0].toUpperCase()}${voice.genderPresentation.slice(1)} voice`
+    : 'Voice type unspecified';
+  const style = voice.voiceStyle || voice.useCases?.[0] || 'General narration';
+  const details = voice.provider === 'kokoro'
+    ? `${gender} · Suggested style: ${style} · ${voice.accent || ''} (${language})`
+    : `${voice.description || voice.accent || voice.provider || ''} · ${language}`;
   card.className = `voice-card ${available ? '' : 'unavailable'} ${isSelected ? 'selected' : ''}`;
   const hasInstallAction = !available && !voice.modelInstalled && voice.modelInstallable && !state.installButtonsShown.has(voice.provider);
   if (hasInstallAction) state.installButtonsShown.add(voice.provider);
   const unavailableLabel = voice.modelInstalled ? 'runtime not installed' : 'model not installed';
-  card.innerHTML = `<div class="voice-main"><div class="voice-avatar">${userVoice ? '◉' : '♫'}</div><div style="min-width:0"><div class="voice-name">${escapeText(voice.displayName || voice.name)}</div><span class="voice-sub">${escapeText(voice.description || voice.accent || voice.provider || '')} · ${escapeText(language)}</span><div class="badge-row"><span class="mini-badge ${badgeClass(voice.license)}">${escapeText(voice.license || 'User voice')}</span><span class="mini-badge">${escapeText(voice.qualityTier || 'standard')}</span>${available ? '' : `<span class="mini-badge" title="${escapeText(voice.installMessage || '')}">${unavailableLabel}</span>`}</div></div></div><div class="voice-actions">${hasInstallAction ? `<button type="button" class="button secondary small" data-install-model="${escapeText(voice.provider)}">Download model</button>` : ''}<button type="button" data-voice-action="sample" ${voice.sampleAvailable ? '' : 'disabled'} title="${voice.sampleAvailable ? 'Play sample' : 'No sample audio installed'}">▶</button><button type="button" class="select-voice" data-voice-action="select" ${available ? '' : 'disabled'}>${isSelected ? 'Selected' : available ? 'Use voice' : 'Unavailable'}</button>${userVoice ? '<button type="button" data-voice-action="edit">Edit</button><button type="button" class="delete-voice" data-voice-action="delete">Delete</button>' : ''}</div>`;
+  card.innerHTML = `<div class="voice-main"><div class="voice-avatar">${userVoice ? '◉' : '♫'}</div><div style="min-width:0"><div class="voice-name">${escapeText(voice.displayName || voice.name)}</div><span class="voice-sub">${escapeText(details)}</span><div class="badge-row"><span class="mini-badge ${badgeClass(voice.license)}">${escapeText(voice.license || 'User voice')}</span><span class="mini-badge">${escapeText(voice.qualityTier || 'standard')}</span>${available ? '' : `<span class="mini-badge" title="${escapeText(voice.installMessage || '')}">${unavailableLabel}</span>`}</div></div></div><div class="voice-actions">${hasInstallAction ? `<button type="button" class="button secondary small" data-install-model="${escapeText(voice.provider)}">Download model</button>` : ''}<button type="button" data-voice-action="sample" ${voice.sampleAvailable ? '' : 'disabled'} title="${voice.sampleAvailable ? 'Play sample' : 'No sample audio installed'}">▶</button><button type="button" class="select-voice" data-voice-action="select" aria-pressed="${isSelected}" ${available ? '' : 'disabled'}>${isSelected ? 'Selected' : available ? 'Use voice' : 'Unavailable'}</button>${userVoice ? '<button type="button" data-voice-action="edit">Edit</button><button type="button" class="delete-voice" data-voice-action="delete">Delete</button>' : ''}</div>`;
   card.querySelector('[data-install-model]')?.addEventListener('click', (event) => installModel(voice.provider, event.currentTarget));
   card.querySelector('[data-voice-action="select"]')?.addEventListener('click', () => {
     state.selectedVoice = voice;
     $('selectedVoiceLabel').textContent = voice.displayName || voice.name;
     $('providerNote').textContent = `${voice.provider} · ${voice.modelId} · ${voice.license}. Reference-based cloning only uses the authorized voice profile you selected.`;
-    renderVoices();
+    document.querySelectorAll('.voice-card[data-voice-id]').forEach((item) => {
+      const selected = item.dataset.voiceId === voice.id;
+      item.classList.toggle('selected', selected);
+      const selectButton = item.querySelector('[data-voice-action="select"]');
+      if (selectButton) {
+        selectButton.setAttribute('aria-pressed', String(selected));
+        selectButton.textContent = selected ? 'Selected' : selectButton.disabled ? 'Unavailable' : 'Use voice';
+      }
+    });
     updateScriptStats();
   });
   card.querySelector('[data-voice-action="sample"]')?.addEventListener('click', async () => {
