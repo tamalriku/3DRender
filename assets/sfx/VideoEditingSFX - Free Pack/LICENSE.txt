@@ -1,0 +1,9 @@
+VideoEditingSFX Free Pack
+
+License: CC0 (public domain dedication)
+Source: https://videoeditingsfx.com/sfx
+
+The pack publisher identifies these 100 sounds as CC0. They may be copied,
+modified, and redistributed without attribution. This notice records the source
+and license for this bundled copy; it does not change the license of Frameforge
+or any other asset in this repository.

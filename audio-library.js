@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
 const configPath = path.join(rootDir, '.sfx-library.local.json');
+const bundledSfxFolder = path.join(rootDir, 'assets', 'sfx', 'VideoEditingSFX - Free Pack');
 const audioExtensions = new Set(['.wav', '.mp3', '.ogg', '.m4a', '.aac', '.flac', '.aif', '.aiff', '.opus', '.webm']);
 const MAX_LIBRARY_FILES = 5000;
 let cachedCatalog = [];
@@ -22,6 +23,12 @@ async function configuredFolders() {
   }
   const environmentFolders = (process.env.FRAMEFORGE_SFX_DIRS || '').split(path.delimiter).filter(Boolean);
   folders.push(...environmentFolders.map((folder) => ({ name: path.basename(folder), path: folder })));
+  // This small CC0 pack ships with the project so new clones have a ready-to-use library.
+  // Avoid showing it twice when a user already configured their own copy of this pack.
+  const bundledName = path.basename(bundledSfxFolder).toLowerCase();
+  if (!folders.some((folder) => String(folder.name || path.basename(folder.path)).toLowerCase() === bundledName)) {
+    folders.unshift({ name: `${path.basename(bundledSfxFolder)} (CC0)`, path: bundledSfxFolder });
+  }
   return folders
     .filter((folder) => typeof folder?.path === 'string' && folder.path.trim())
     .map((folder) => ({ name: String(folder.name || path.basename(folder.path)), path: path.resolve(folder.path) }))

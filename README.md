@@ -120,11 +120,13 @@ On the Three.js page, the final render combines the audio tracks with the MP4 af
 
 Audio uploads support WAV, MP3, OGG, M4A, AAC, FLAC, AIFF, Opus, and WebM. Uploads are limited to 100 MB per file, 250 MB total per render, and 16 tracks. Sounds selected from the local SFX library are read directly by the app and do not count toward upload limits.
 
-#### Configure local SFX folders
+#### SFX library included with the app
 
-SFX packs stay on the local computer rather than being copied into the repository. To expose your folders to the app, copy `.sfx-library.example.json` to `.sfx-library.local.json`, then edit the folder paths. Restart Frameforge to refresh the library. This local file is ignored by Git. Alternatively, set `FRAMEFORGE_SFX_DIRS` to a list of folder paths separated by the operating system’s path separator.
+The repository includes the **VideoEditingSFX Free Pack** in `assets/sfx/VideoEditingSFX - Free Pack`. It is CC0, so you can use, modify, and redistribute these sounds without attribution. The pack is indexed automatically after cloning; open **Browse SFX folders** on either editor page to search and preview it. The pack is about 39 MB and is stored directly in Git, so it is available with a normal clone without installing Git LFS. See [VideoEditingSFX](https://videoeditingsfx.com/sfx) for the original pack and license details.
 
-The current local workspace references the four supplied folders: **VideoEditingSFX - Free Pack**, **Foley**, **free-office-sound-effects**, and **Social SFX Pack - Collection 1**. Their private configuration and approximately 540 MB of source audio are ignored by Git, so a fresh clone does not include them. The app indexes audio filenames and sizes, then reads only sounds you add to a render.
+You can add more folders from your computer: copy `.sfx-library.example.json` to `.sfx-library.local.json`, edit the folder paths, and restart Frameforge. The local file is ignored by Git. Alternatively, set `FRAMEFORGE_SFX_DIRS` to folder paths separated by the operating system’s path separator. Local packs stay on that computer and are not uploaded to GitHub.
+
+Other packs used during development are not bundled because their redistribution terms are not confirmed. The Shutterstock office pack explicitly prohibits redistribution, and the terms for the supplied Social SFX pack have not been identified. Only add a pack to a public repository when its license permits redistribution.
 
 ### ⏱️ Automatic duration detection
 
@@ -313,7 +315,8 @@ Successful responses include `videoUrl`, `frames`, `width`, `height`, `fps`, and
 | `public/runner.html` | Sandboxed Three.js runtime and playback/frame-seeking bridge |
 | `hyperframes-service.js` | HyperFrames project validation, isolated previews, render jobs, audio mixing, downloads, and cleanup |
 | `audio-mixer.js` | Validates track settings and mixes voiceover/SFX with rendered MP4 audio |
-| `audio-library.js` | Indexes configured local sound folders without copying their files into the repository |
+| `audio-library.js` | Indexes the bundled CC0 pack and additional configured local sound folders |
+| `assets/sfx/VideoEditingSFX - Free Pack/` | CC0 sounds bundled for use by every clone |
 | `public/audio-tracks.js` | Shared audio upload, microphone recording, SFX selection, and preview controls |
 | `.sfx-library.example.json` | Example local folder configuration for the SFX browser |
 | `public/render-settings.js` | Supported quality and aspect-ratio dimension calculations |
