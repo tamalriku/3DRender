@@ -8,6 +8,7 @@
   },
   "scripts": {
     "start": "node server.js",
+    "setup:browsers": "playwright install chromium && hyperframes browser ensure",
     "test": "node --test"
   },
   "dependencies": {

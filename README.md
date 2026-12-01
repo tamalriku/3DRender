@@ -47,36 +47,41 @@ flowchart LR
 ## 📦 Requirements
 
 - Node.js 22.19 or newer (required by the HyperFrames CLI)
-- FFmpeg available on `PATH` (including an H.264 encoder) or the `FFMPEG_PATH` environment variable set to its executable
-- Playwright Chromium, installed with the setup command below
+- FFmpeg and FFprobe available on `PATH` (the FFmpeg build must include an H.264 encoder)
+- Network access during setup to download Playwright Chromium and HyperFrames’ pinned Chromium runtime
 - A graphics driver and browser-supported WebGL adapter for hardware accelerated scene rendering
 
 > 💡 Hardware video encoding is optional. NVIDIA needs FFmpeg’s `h264_nvenc` encoder and a working NVIDIA driver. AMD needs `h264_amf` and a working AMD driver. If neither is available, Frameforge can encode with `libx264` on the CPU.
 
 ## 🚀 Install and run
 
-Open PowerShell in the project folder and run:
+FFmpeg and FFprobe are system tools; npm does not install them. Install an FFmpeg build that includes FFprobe and an H.264 encoder, then add its `bin` folder to `PATH`. On Windows, use a build linked from the [official FFmpeg download page](https://ffmpeg.org/download.html). Check the installation first:
 
 ```powershell
-npm install
-npx playwright install chromium
+ffmpeg -version
+ffprobe -version
+```
+
+Then clone the repository, open PowerShell in the project folder, and run:
+
+```powershell
+npm ci
+npm run setup:browsers
 npm start
 ```
 
+`npm ci` installs the exact dependency versions recorded in `package-lock.json`, including the `hyperframes` CLI, `@hyperframes/player`, Three.js, Express, Multer, CodeMirror, and Playwright. `npm run setup:browsers` downloads both browser runtimes: Playwright Chromium for the Three.js editor/tests and HyperFrames’ pinned Chromium for HyperFrames preview/rendering.
+
 Then open **[http://127.0.0.1:3000](http://127.0.0.1:3000)**. Keep the terminal open while Frameforge is running; press `Ctrl+C` there when you’re done.
 
-For HyperFrames rendering, install its pinned Chromium runtime once:
+To inspect HyperFrames prerequisites later, run `npx hyperframes doctor`. Its optional Whisper, local text-to-speech, and Docker checks are not required for this app’s local preview or MP4 rendering.
 
-```powershell
-npx hyperframes browser ensure
-```
-
-This downloads the browser used by the HyperFrames renderer. The Three.js page continues to use Playwright Chromium.
-
-If FFmpeg is installed but not on `PATH`, set its executable path before starting the app:
+If FFmpeg tools are not on `PATH`, set the app and HyperFrames paths before starting Frameforge. Point `HYPERFRAMES_FFPROBE_PATH` to the matching `ffprobe.exe` as shown:
 
 ```powershell
 $env:FFMPEG_PATH = 'C:\tools\ffmpeg\bin\ffmpeg.exe'
+$env:HYPERFRAMES_FFMPEG_PATH = $env:FFMPEG_PATH
+$env:HYPERFRAMES_FFPROBE_PATH = 'C:\tools\ffmpeg\bin\ffprobe.exe'
 npm start
 ```
 
@@ -328,7 +333,7 @@ The suite uses Playwright Chromium and FFmpeg. It checks the editor and preview,
 
 ### ⚡ FFmpeg or GPU encoder errors
 
-- If FFmpeg is missing, install it and add it to `PATH`, or set `FFMPEG_PATH` before starting Frameforge.
+- If FFmpeg is missing, install it and add it to `PATH`. For custom executable paths, set `FFMPEG_PATH` and `HYPERFRAMES_FFMPEG_PATH`; HyperFrames can also use `HYPERFRAMES_FFPROBE_PATH`.
 - The `/api/gpu` probe explains why an NVENC or AMF encoder is unavailable.
 - Verify that your FFmpeg build includes `h264_nvenc` (NVIDIA) or `h264_amf` (AMD), and install the current GPU driver.
 - If hardware encoding fails during the export, Frameforge tries another available encoder and then the CPU encoder. CPU rendering/encoding can take longer, especially at 4K or high frame rates.
