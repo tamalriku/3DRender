@@ -1,4 +1,4 @@
-# 🎬 Frameforge
+<h1 align="center">🎬 Frameforge</h1>
 
 <div align="center">
 
