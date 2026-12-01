@@ -1,0 +1,410 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090d14">
+  <title>Frameforge — HyperFrames Renderer</title>
+  <link rel="stylesheet" href="/node_modules/codemirror/lib/codemirror.css">
+  <link rel="stylesheet" href="/node_modules/codemirror/theme/dracula.css">
+  <style>
+    :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-synthesis: none; --line: #202938; --muted: #8491a6; --text: #edf2fa; --accent: #9a8cff; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-width: 320px; min-height: 100vh; color: var(--text); background: #090d14; }
+    button, textarea, select, input { font: inherit; }
+    .shell { max-width: 1600px; margin: auto; padding: 26px 32px 34px; }
+    header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 15px; margin-bottom: 25px; }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-mark { width: 38px; height: 38px; display: grid; place-items: center; border: 1px solid #373257; border-radius: 12px; color: #c8c1ff; background: linear-gradient(145deg,#262248,#151727); font-size: 19px; }
+    .brand-name { font-size: 15px; font-weight: 700; letter-spacing: -.02em; }
+    .brand-sub { margin-top: 2px; color: var(--muted); font-size: 11px; }
+    .app-nav { display: flex; align-items: center; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 10px; background: #101620; }
+    .app-nav a { padding: 7px 10px; border-radius: 7px; color: #9eabc0; font-size: 11px; text-decoration: none; }
+    .app-nav a:hover, .app-nav a[aria-current="page"] { color: #e6e2ff; background: #282443; }
+    h1 { margin: 0; font-size: clamp(24px, 3vw, 34px); font-weight: 660; letter-spacing: -.045em; }
+    .intro { margin-bottom: 18px; }
+    .intro p { margin: 7px 0 0; color: var(--muted); font-size: 13px; }
+    .layout { display: grid; grid-template-columns: minmax(440px, 1.1fr) minmax(360px, .9fr); gap: 16px; align-items: start; }
+    .panel { min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 15px; background: #101620; box-shadow: 0 12px 40px #0002; }
+    .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 54px; padding: 0 15px; border-bottom: 1px solid var(--line); }
+    .panel-title { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 650; }
+    .badge { padding: 5px 8px; border: 1px solid #2b3445; border-radius: 99px; color: #b5aaff; background: #1c1931; font-size: 9px; }
+    .tabs { display: flex; gap: 4px; padding: 9px 12px 0; background: #0c1119; }
+    .tab { padding: 8px 11px; border: 1px solid transparent; border-radius: 7px 7px 0 0; color: #8491a6; background: transparent; font-size: 10px; }
+    .tab[aria-selected="true"] { border-color: #293244; border-bottom-color: #0c1119; color: #d9d4ff; background: #111823; }
+    .editor-wrap { border-top: 1px solid #293244; }
+    .CodeMirror { height: 470px; min-height: 320px; color: #e6e6e6; background: #0c1119; font: 12px/1.7 "Cascadia Code", Consolas, monospace; }
+    .CodeMirror-gutters { border-right: 1px solid #202938; background: #0c1119; }
+    .CodeMirror-linenumber { color: #58657a; }
+    .editor-foot { display: flex; justify-content: space-between; min-height: 37px; align-items: center; padding: 0 14px; border-top: 1px solid var(--line); color: #748198; font-size: 9px; }
+    .assets { margin: 12px 14px 4px; padding: 13px; border: 1px dashed #39445a; border-radius: 10px; background: #0c1119; }
+    .assets label { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: #d4dced; font-size: 11px; font-weight: 600; }
+    .file-button { padding: 7px 10px; border: 1px solid #2a3547; border-radius: 7px; color: #c6c1ff; background: #171f2c; font-size: 10px; cursor: pointer; }
+    .asset-note { margin-top: 7px; color: #77849a; font-size: 9px; line-height: 1.5; }
+    #assetList { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+    .asset-chip { padding: 4px 7px; border: 1px solid #283244; border-radius: 99px; color: #aebbd0; font-size: 9px; }
+    .settings { display: grid; grid-template-columns: minmax(140px,1.2fr) minmax(120px,1fr) minmax(130px,1fr); gap: 8px; padding: 12px 14px; }
+    .setting { display: flex; min-width: 0; flex-direction: column; gap: 5px; color: var(--muted); font-size: 10px; }
+    .setting input, .setting select { width: 100%; min-height: 35px; padding: 0 9px; border: 1px solid #283244; border-radius: 7px; outline: 0; color: #dbe4f2; background: #0c1119; font-size: 11px; }
+    .setting input:focus, .setting select:focus { border-color: #8070f4; }
+    .composition-meta { display: flex; flex-wrap: wrap; gap: 7px; padding: 0 14px 12px; }
+    .meta-pill { padding: 6px 8px; border: 1px solid #293244; border-radius: 7px; color: #b4c0d2; background: #0c1119; font-size: 9px; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 14px 12px; }
+    button { border: 0; cursor: pointer; transition: transform .14s ease, background .14s ease, opacity .14s ease; }
+    button:hover:not(:disabled) { transform: translateY(-1px); }
+    button:disabled { cursor: wait; opacity: .55; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 36px; padding: 0 13px; border-radius: 9px; font-size: 11px; font-weight: 650; }
+    .btn-secondary { color: #d7deeb; border: 1px solid #2a3547; background: #171f2c; }
+    .btn-primary { color: #11101d; background: #b1a7ff; box-shadow: 0 4px 16px #8070f42c; }
+    .btn-primary:hover:not(:disabled) { background: #c1b9ff; }
+    #status { min-height: 20px; padding: 0 15px 13px; color: var(--muted); font-size: 10px; line-height: 1.5; }
+    #status[data-state="success"] { color: #72dfac; }
+    #status[data-state="error"] { color: #ff9a9a; }
+    .validation { margin: 0 14px 13px; padding: 11px; border: 1px solid #293244; border-radius: 9px; background: #0c1119; }
+    .validation[hidden], .details[hidden] { display: none; }
+    .validation-title { margin-bottom: 5px; color: #cbd5e4; font-size: 10px; font-weight: 650; }
+    .validation pre, .logs { max-height: 190px; overflow: auto; margin: 7px 0 0; color: #aebbd0; white-space: pre-wrap; overflow-wrap: anywhere; font: 10px/1.55 "Cascadia Code", Consolas, monospace; }
+    .preview-box { display: grid; place-items: center; min-height: 360px; padding: 20px; background: radial-gradient(ellipse at 50% 42%, #1a2030 0, #0c1119 70%); }
+    .preview-placeholder { max-width: 300px; color: #78869d; text-align: center; font-size: 11px; line-height: 1.7; }
+    hyperframes-player { display: block; width: 100%; max-width: 700px; aspect-ratio: 16 / 9; overflow: hidden; border: 1px solid #293244; border-radius: 10px; background: #070a10; box-shadow: 0 16px 36px #0005; }
+    hyperframes-player[hidden] { display: none; }
+    .progress-card { margin: 13px 14px; padding: 12px; border: 1px solid #293244; border-radius: 9px; background: #0c1119; }
+    .progress-card[hidden] { display: none; }
+    .progress-head { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 8px; color: #b9c4d5; font-size: 10px; }
+    .progress-track { height: 7px; overflow: hidden; border-radius: 9px; background: #202938; }
+    .progress-fill { width: 0; height: 100%; border-radius: inherit; background: linear-gradient(90deg,#8172ee,#54d4b2); transition: width .2s ease; }
+    .progress-fill.indeterminate { width: 38%; animation: progress-sweep 1.2s ease-in-out infinite alternate; }
+    @keyframes progress-sweep { from { transform: translateX(-25%); } to { transform: translateX(185%); } }
+    .details { padding: 0 14px 14px; }
+    .details summary { color: #aab6ca; font-size: 10px; cursor: pointer; }
+    .details a { display: inline-flex; margin-top: 12px; padding: 9px 12px; border-radius: 8px; color: #11101d; background: #85e1b6; font-size: 10px; font-weight: 700; text-decoration: none; }
+    .notice { margin: 13px 0 0; padding: 10px 12px; border: 1px solid #293244; border-radius: 9px; color: #9ba9bf; background: #101620; font-size: 10px; line-height: 1.6; }
+    .notice strong { color: #dedaff; }
+    @media (max-width: 960px) { .layout { grid-template-columns: 1fr; } .preview-box { min-height: 280px; } }
+    @media (max-width: 600px) { .shell { padding: 18px 12px 25px; } .settings { grid-template-columns: 1fr 1fr; } .settings .filename-setting { grid-column: 1 / -1; } .CodeMirror { height: 380px; } }
+  </style>
+  <script type="module" src="/node_modules/@hyperframes/player/dist/hyperframes-player.js"></script>
+</head>
+<body>
+  <main class="shell">
+    <header>
+      <div class="brand"><div class="brand-mark">✳</div><div><div class="brand-name">Frameforge</div><div class="brand-sub">LOCAL VIDEO STUDIO</div></div></div>
+      <nav class="app-nav" aria-label="Rendering page"><a href="/">Three.js</a><a href="/hyperframes" aria-current="page">HyperFrames</a></nav>
+    </header>
+    <section class="intro"><h1>Build a video with HTML.</h1><p>Edit a HyperFrames composition, validate its timeline, preview it, and render locally to MP4.</p></section>
+    <section class="layout">
+      <article class="panel">
+        <div class="panel-head"><div class="panel-title">🧩 Composition editor</div><span class="badge">HyperFrames CLI</span></div>
+        <div class="tabs" role="tablist" aria-label="Composition files">
+          <button class="tab" type="button" role="tab" data-file="index.html" aria-selected="true">index.html</button>
+          <button class="tab" type="button" role="tab" data-file="styles.css" aria-selected="false">styles.css</button>
+          <button class="tab" type="button" role="tab" data-file="script.js" aria-selected="false">script.js</button>
+        </div>
+        <div class="editor-wrap"><textarea id="compositionEditor" spellcheck="false" aria-label="HyperFrames source"></textarea></div>
+        <div class="editor-foot"><span id="activeFile">index.html</span><span id="sourceSize">0 KB</span></div>
+        <div class="assets">
+          <label for="assetFiles"><span>📎 Add images, audio, video, or fonts</span><button class="file-button" type="button" id="chooseAssets">Choose files</button></label>
+          <input id="assetFiles" type="file" multiple accept=".png,.jpg,.jpeg,.webp,.gif,.avif,.svg,.mp3,.wav,.ogg,.m4a,.aac,.flac,.mp4,.webm,.mov,.woff,.woff2,.ttf,.otf,.json,.txt" hidden>
+          <div class="asset-note">Up to 16 files · 20 MB each · 40 MB total. Reference uploaded files as <code>assets/filename.ext</code>.</div>
+          <div id="assetList" aria-live="polite"></div>
+        </div>
+        <div class="settings" aria-label="HyperFrames render settings">
+          <label class="setting filename-setting" for="outputFilename">Output filename<input id="outputFilename" value="my-hyperframes-video.mp4" maxlength="120" spellcheck="false"></label>
+          <label class="setting" for="renderQuality">Render quality<select id="renderQuality"><option value="draft">Draft · faster</option><option value="looks" selected>Looks · balanced</option><option value="delivery">Delivery · highest</option></select></label>
+          <label class="setting" for="resolutionOverride">Resolution override<select id="resolutionOverride"><option value="">Use composition size</option></select></label>
+        </div>
+        <div class="composition-meta"><span class="meta-pill" id="compositionSize">Canvas · read from composition</span><span class="meta-pill" id="compositionDuration">Duration · read from composition</span></div>
+        <div class="actions"><button class="btn btn-secondary" type="button" id="validateBtn">✓&nbsp; Validate</button><button class="btn btn-primary" type="button" id="renderBtn" disabled>◉&nbsp; Render MP4</button></div>
+        <div id="status" role="status" aria-live="polite">Edit the starter or paste a composition, then validate it.</div>
+        <div class="validation" id="validationBox" hidden><div class="validation-title" id="validationTitle"></div><ul id="validationList"></ul><details id="validationDetails"><summary>Full HyperFrames report</summary><pre id="validationReport"></pre></details></div>
+      </article>
+      <article class="panel">
+        <div class="panel-head"><div class="panel-title">▶ HyperFrames preview</div><span class="badge" id="previewBadge">Validate to load</span></div>
+        <div class="preview-box"><div class="preview-placeholder" id="previewPlaceholder">Your validated composition preview will appear here. This uses the official HyperFrames Player in a separate, sandboxed preview origin.</div><hyperframes-player id="hyperframesPlayer" controls hidden></hyperframes-player></div>
+        <div class="progress-card" id="renderProgress" hidden>
+          <div class="progress-head"><span id="progressStage">Preparing render…</span><span id="progressPercent">—</span></div>
+          <div class="progress-track" role="progressbar" aria-label="HyperFrames render progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="progress-fill indeterminate" id="progressFill"></div></div>
+        </div>
+        <div class="details" id="renderResult" hidden><a id="downloadLink" href="#" download>↓&nbsp; Download MP4</a><details><summary>Render log</summary><pre class="logs" id="renderLogs"></pre></details></div>
+      </article>
+    </section>
+    <p class="notice"><strong>First-time setup:</strong> HyperFrames requires Node.js 22.19+ and FFmpeg. Install dependencies, then run <code>npx hyperframes browser ensure</code> once to prepare its renderer. Resolution overrides are offered only when the preset preserves the composition’s aspect ratio and is an integer upscale. Duration comes from the composition; HyperFrames does not support a CLI duration override.</p>
+  </main>
+  <script src="/node_modules/codemirror/lib/codemirror.js"></script>
+  <script src="/node_modules/codemirror/mode/xml/xml.js"></script>
+  <script src="/node_modules/codemirror/mode/javascript/javascript.js"></script>
+  <script src="/node_modules/codemirror/mode/css/css.js"></script>
+  <script src="/node_modules/codemirror/mode/htmlmixed/htmlmixed.js"></script>
+  <script>
+    const templates = {
+      'index.html': `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=1920, height=1080">
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"><\/script>
+  <link rel="stylesheet" href="styles.css">
+  <title>My HyperFrames composition</title>
+</head>
+<body>
+  <main id="root" data-composition-id="main" data-start="0" data-duration="5" data-width="1920" data-height="1080" data-fps="30">
+    <section id="title-card" class="clip" data-start="0" data-duration="5" data-track-index="1">
+      <div class="copy">
+        <p class="eyebrow">A NEW STORY</p>
+        <h1 id="title">Hello HyperFrames</h1>
+        <p id="subtitle">HTML in. Video out.</p>
+      </div>
+    </section>
+  </main>
+  <script defer src="script.js"><\/script>
+</body>
+</html>`,
+      'styles.css': `body { margin: 0; color: #f7f8ff; background: #0b1020; font-family: Inter, system-ui, sans-serif; }
+#root { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: radial-gradient(circle at 50% 42%, #293968, #10182e 60%, #090d18); }
+.clip { position: absolute; inset: 0; display: grid; place-items: center; }
+.copy { text-align: center; }
+.eyebrow { color: #82e4cb; font-size: 24px; font-weight: 700; letter-spacing: .3em; }
+#title { margin: 18px 0; font-size: 96px; line-height: 1.04; }
+#subtitle { color: #bac5dd; font-size: 32px; }`,
+      'script.js': `// Keep animation deterministic and finite so every frame can be sought precisely.
+window.__timelines = window.__timelines || {};
+const timeline = gsap.timeline({ paused: true });
+timeline.fromTo(".eyebrow", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.5, ease: "power3.out" }, 0.1);
+timeline.fromTo("#title", { opacity: 0, y: 48 }, { opacity: 1, y: 0, duration: 0.8, ease: "power3.out" }, 0.2);
+timeline.fromTo("#subtitle", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.6, ease: "power3.out" }, 0.5);
+window.__timelines.main = timeline;`
+    };
+
+    const codeEl = document.querySelector('#compositionEditor');
+    const tabs = [...document.querySelectorAll('.tab')];
+    const fields = Object.fromEntries(Object.keys(templates).map((name) => [name, localStorage.getItem(`frameforge-hf-${name}`) ?? templates[name]]));
+    let activeFile = 'index.html';
+    let validJobId = null;
+    let renderPoll = null;
+    let uploadedAssets = [];
+    const editor = CodeMirror.fromTextArea(codeEl, { mode: 'htmlmixed', theme: 'dracula', lineNumbers: true, indentUnit: 2, tabSize: 2, indentWithTabs: false, lineWrapping: false });
+    const statusEl = document.querySelector('#status');
+    const validateBtn = document.querySelector('#validateBtn');
+    const renderBtn = document.querySelector('#renderBtn');
+    const validationBox = document.querySelector('#validationBox');
+    const player = document.querySelector('#hyperframesPlayer');
+    const resolutionSelect = document.querySelector('#resolutionOverride');
+
+    function setStatus(message, state = '') { statusEl.textContent = message; statusEl.dataset.state = state; }
+    function modeFor(file) { return file.endsWith('.css') ? 'css' : file.endsWith('.js') ? 'javascript' : 'htmlmixed'; }
+    function setActiveFile(file) {
+      fields[activeFile] = editor.getValue();
+      activeFile = file;
+      editor.setOption('mode', modeFor(file));
+      editor.setValue(fields[file]);
+      document.querySelector('#activeFile').textContent = file;
+      tabs.forEach((tab) => tab.setAttribute('aria-selected', String(tab.dataset.file === file)));
+      updateSourceSize();
+      editor.refresh();
+    }
+    function readCompositionInfo(html) {
+      const tags = [...html.matchAll(/<([a-z][\w:-]*)\b[^>]*data-composition-id[^>]*>/gi)];
+      const root = tags.find((match) => /\bid=["']root["']/i.test(match[0])) || tags[0];
+      if (!root) return null;
+      const attr = (name) => root[0].match(new RegExp(`\\b${name}\\s*=\\s*["']([^"']*)["']`, 'i'))?.[1];
+      const width = Number(attr('data-width'));
+      const height = Number(attr('data-height'));
+      const duration = attr('data-duration');
+      const fps = attr('data-fps');
+      return { width, height, duration: duration === undefined ? null : Number(duration), fps: fps === undefined ? null : Number(fps) };
+    }
+    function updateResolutionChoices(info) {
+      resolutionSelect.replaceChildren(new Option('Use composition size', ''));
+      if (!info || !Number.isInteger(info.width) || !Number.isInteger(info.height)) return;
+      const presets = {
+        landscape: [1920,1080,'1920 × 1080 · 1080p'], portrait: [1080,1920,'1080 × 1920 · 1080p'], square: [1080,1080,'1080 × 1080 · 1080p'],
+        'landscape-1440p': [2560,1440,'2560 × 1440 · 1440p'], 'portrait-1440p': [1440,2560,'1440 × 2560 · 1440p'], 'square-1440p': [1440,1440,'1440 × 1440 · 1440p'],
+        'landscape-4k': [3840,2160,'3840 × 2160 · 4K'], 'portrait-4k': [2160,3840,'2160 × 3840 · 4K'], 'square-4k': [2160,2160,'2160 × 2160 · 4K']
+      };
+      for (const [name, [width, height, label]] of Object.entries(presets)) {
+        const scaleX = width / info.width;
+        const scaleY = height / info.height;
+        if (width === info.width && height === info.height) continue;
+        if (width * info.height !== height * info.width || scaleX !== scaleY || scaleX < 1 || !Number.isInteger(scaleX)) continue;
+        resolutionSelect.add(new Option(`${label} · ${scaleX}×`, name));
+      }
+    }
+    function updateSourceSize() {
+      fields[activeFile] = editor.getValue();
+      localStorage.setItem(`frameforge-hf-${activeFile}`, fields[activeFile]);
+      const bytes = new Blob([Object.values(fields).join('')]).size;
+      document.querySelector('#sourceSize').textContent = `${(bytes / 1024).toFixed(1)} KB source`;
+    }
+    function showValidation(result) {
+      validationBox.hidden = false;
+      document.querySelector('#validationTitle').textContent = result.status === 'validated' ? '✓ Composition passed HyperFrames check' : 'Composition needs changes';
+      const list = document.querySelector('#validationList');
+      list.replaceChildren();
+      const findings = [...(result.errors || []).map((item) => ({ item, kind: 'error' })), ...(result.warnings || []).map((item) => ({ item, kind: 'warning' }))];
+      for (const finding of findings) {
+        const li = document.createElement('li');
+        li.style.color = finding.kind === 'error' ? '#ff9a9a' : '#e9bd68';
+        li.textContent = typeof finding.item === 'string' ? finding.item : JSON.stringify(finding.item);
+        list.append(li);
+      }
+      const report = document.querySelector('#validationReport');
+      const details = document.querySelector('#validationDetails');
+      details.hidden = !result.report;
+      report.textContent = result.report ? JSON.stringify(result.report, null, 2) : '';
+      document.querySelector('#previewBadge').textContent = result.status === 'validated' ? 'Validated' : 'Needs attention';
+    }
+    function invalidateValidation() {
+      validJobId = null;
+      renderBtn.disabled = true;
+      validationBox.hidden = true;
+      player.hidden = true;
+      player.removeAttribute('src');
+      document.querySelector('#previewPlaceholder').hidden = false;
+      document.querySelector('#previewBadge').textContent = 'Validate to load';
+    }
+    function updateCompositionMeta() {
+      const info = readCompositionInfo(fields['index.html']);
+      if (!info) {
+        document.querySelector('#compositionSize').textContent = 'Canvas · add root dimensions';
+        document.querySelector('#compositionDuration').textContent = 'Duration · read from composition';
+        updateResolutionChoices(null);
+        return;
+      }
+      document.querySelector('#compositionSize').textContent = `Canvas · ${info.width} × ${info.height}${info.fps ? ` · ${info.fps} FPS` : ''}`;
+      document.querySelector('#compositionDuration').textContent = `Duration · ${info.duration ? `${info.duration}s` : 'HyperFrames inferred'}`;
+      updateResolutionChoices(info);
+    }
+    async function validateComposition() {
+      fields[activeFile] = editor.getValue();
+      validJobId = null;
+      validateBtn.disabled = renderBtn.disabled = true;
+      setStatus('Saving the project and running HyperFrames check…');
+      document.querySelector('#previewPlaceholder').hidden = false;
+      document.querySelector('#previewPlaceholder').textContent = 'Validating the composition before loading the preview…';
+      try {
+        const data = new FormData();
+        data.append('indexHtml', fields['index.html']);
+        data.append('stylesCss', fields['styles.css']);
+        data.append('scriptJs', fields['script.js']);
+        for (const file of uploadedAssets) data.append('assets', file, file.name);
+        const response = await fetch('/api/hyperframes/validate', { method: 'POST', body: data });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || 'Validation request failed.');
+        showValidation(result);
+        if (result.status === 'validated') {
+          validJobId = result.jobId;
+          player.src = result.previewUrl;
+          player.hidden = false;
+          document.querySelector('#previewPlaceholder').hidden = true;
+          renderBtn.disabled = false;
+          setStatus('Validated. Review the preview, then render your MP4.', 'success');
+        } else {
+          setStatus('HyperFrames found issues. Review the findings below and validate again.', 'error');
+          document.querySelector('#previewPlaceholder').textContent = 'A preview appears after the composition passes validation.';
+        }
+      } catch (error) {
+        setStatus(error.message, 'error');
+        document.querySelector('#previewPlaceholder').textContent = 'Validation did not finish. Check the status message, then try again.';
+      } finally { validateBtn.disabled = false; }
+    }
+    function showRenderProgress(job) {
+      const box = document.querySelector('#renderProgress');
+      const fill = document.querySelector('#progressFill');
+      box.hidden = false;
+      document.querySelector('#progressStage').textContent = job.stage || 'HyperFrames is rendering…';
+      const progress = Number.isFinite(job.progress) ? Math.max(0, Math.min(100, job.progress)) : null;
+      document.querySelector('#progressPercent').textContent = progress === null ? 'Working' : `${progress}%`;
+      fill.classList.toggle('indeterminate', progress === null);
+      fill.style.width = progress === null ? '' : `${progress}%`;
+      box.querySelector('[role="progressbar"]').setAttribute('aria-valuenow', progress ?? 0);
+    }
+    async function pollRender(jobId) {
+      try {
+        const response = await fetch(`/api/hyperframes/jobs/${encodeURIComponent(jobId)}`);
+        const job = await response.json();
+        if (!response.ok) throw new Error(job.error || 'Could not read render status.');
+        showRenderProgress(job);
+        if (job.status === 'completed') {
+          clearInterval(renderPoll);
+          renderPoll = null;
+          document.querySelector('#progressPercent').textContent = '100%';
+          document.querySelector('#progressFill').classList.remove('indeterminate');
+          document.querySelector('#progressFill').style.width = '100%';
+          const link = document.querySelector('#downloadLink');
+          link.href = job.downloadUrl;
+          link.download = document.querySelector('#outputFilename').value.trim() || 'hyperframes-video.mp4';
+          document.querySelector('#renderResult').hidden = false;
+          document.querySelector('#renderLogs').textContent = (job.logs || []).join('\n');
+          setStatus('Your HyperFrames MP4 is ready to download.', 'success');
+          renderBtn.disabled = false;
+        } else if (job.status === 'failed') {
+          clearInterval(renderPoll);
+          renderPoll = null;
+          setStatus(job.error || 'HyperFrames could not render this composition. See the render log for details.', 'error');
+          document.querySelector('#renderResult').hidden = false;
+          document.querySelector('#renderLogs').textContent = (job.logs || []).join('\n');
+          renderBtn.disabled = false;
+        }
+      } catch (error) {
+        clearInterval(renderPoll);
+        renderPoll = null;
+        setStatus(error.message, 'error');
+        renderBtn.disabled = false;
+      }
+    }
+    async function renderComposition() {
+      if (!validJobId) return;
+      validateBtn.disabled = renderBtn.disabled = true;
+      document.querySelector('#renderResult').hidden = true;
+      document.querySelector('#renderProgress').hidden = false;
+      showRenderProgress({ stage: 'Queueing your HyperFrames render…', progress: null });
+      setStatus('Rendering with HyperFrames…');
+      try {
+        const response = await fetch('/api/hyperframes/render', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ jobId: validJobId, filename: document.querySelector('#outputFilename').value, quality: document.querySelector('#renderQuality').value, resolution: resolutionSelect.value || null })
+        });
+        const job = await response.json();
+        if (!response.ok) throw new Error(job.error || 'Could not start the render.');
+        renderPoll = setInterval(() => pollRender(job.jobId), 1000);
+        await pollRender(job.jobId);
+      } catch (error) {
+        setStatus(error.message, 'error');
+        validateBtn.disabled = false;
+        renderBtn.disabled = false;
+      }
+    }
+
+    for (const [name, value] of Object.entries(fields)) localStorage.setItem(`frameforge-hf-${name}`, value);
+    editor.setValue(fields[activeFile]);
+    updateSourceSize();
+    updateCompositionMeta();
+    editor.on('change', () => {
+      fields[activeFile] = editor.getValue();
+      localStorage.setItem(`frameforge-hf-${activeFile}`, fields[activeFile]);
+      updateSourceSize();
+      if (activeFile === 'index.html') updateCompositionMeta();
+      invalidateValidation();
+      setStatus('Source changed. Validate the updated project before rendering.');
+    });
+    tabs.forEach((tab) => tab.addEventListener('click', () => setActiveFile(tab.dataset.file)));
+    document.querySelector('#chooseAssets').addEventListener('click', () => document.querySelector('#assetFiles').click());
+    document.querySelector('#assetFiles').addEventListener('change', (event) => {
+      uploadedAssets = [...event.target.files];
+      const list = document.querySelector('#assetList');
+      list.replaceChildren();
+      for (const file of uploadedAssets) {
+        const chip = document.createElement('span');
+        chip.className = 'asset-chip';
+        chip.textContent = `${file.name} · ${(file.size / 1024 / 1024).toFixed(1)} MB`;
+        list.append(chip);
+      }
+      invalidateValidation();
+      setStatus(`${uploadedAssets.length} asset${uploadedAssets.length === 1 ? '' : 's'} selected. Validate to package them with the composition.`);
+    });
+    validateBtn.addEventListener('click', validateComposition);
+    renderBtn.addEventListener('click', renderComposition);
+    window.addEventListener('beforeunload', () => { if (renderPoll) clearInterval(renderPoll); });
+  </script>
+</body>
+</html>

@@ -2,22 +2,22 @@
 
 <div align="center">
 
-### A creative studio for Three.js scenes
+### A creative studio for Three.js scenes and HyperFrames videos
 
 Write a scene, bring it to life in the preview, and turn it into a polished MP4 — all from your own computer.
 
-![Node.js 20+](https://img.shields.io/badge/Node.js-20%2B-339933?logo=node.js&logoColor=white)
+![Node.js 22.19+](https://img.shields.io/badge/Node.js-22.19%2B-339933?logo=node.js&logoColor=white)
 ![Three.js](https://img.shields.io/badge/Three.js-0.180-111111?logo=threedotjs&logoColor=white)
 ![H.264 MP4](https://img.shields.io/badge/Export-H.264%20MP4-8b5cf6)
 ![GPU encoding](https://img.shields.io/badge/GPU-NVENC%20%7C%20AMF-06a77d)
 
 </div>
 
-> ✨ **The short version:** edit JavaScript, preview and step through frames, choose your video format, then export. NVIDIA and AMD hardware encoders are used when available, with a CPU fallback.
+> ✨ **The short version:** build Three.js scenes or complete HTML/CSS/JavaScript compositions, preview and step through frames, choose your video format, then export. NVIDIA and AMD hardware encoders are used for the Three.js workflow when available, with a CPU fallback.
 
 ## 🧭 Find your way
 
-[🚀 Install](#-install-and-run) · [🎞️ Use the studio](#-use-the-studio) · [🧩 Write a scene](#-scene-authoring-contract) · [⚡ GPU support](#-gpu-detection-and-encoding) · [🔌 API](#-http-api) · [🛠️ Troubleshooting](#-troubleshooting)
+[🚀 Install](#-install-and-run) · [🎞️ Use the studio](#-use-the-studio) · [🪄 HyperFrames](#-hyperframes-studio) · [🧩 Write a scene](#-scene-authoring-contract) · [⚡ GPU support](#-gpu-detection-and-encoding) · [🔌 API](#-http-api) · [🛠️ Troubleshooting](#-troubleshooting)
 
 ## ✨ What you can make
 
@@ -27,6 +27,7 @@ Write a scene, bring it to life in the preview, and turn it into a polished MP4 
 - ⏱️ **Skip the guesswork.** Numeric scene durations are detected and copied into the Duration setting.
 - 🎥 **Choose your finish.** Export deterministic H.264 MP4 at your preferred shape, resolution, and frame rate.
 - 🚀 **See what is accelerating.** Check the active WebGL adapter, available encoders, and render progress.
+- 🪄 **Make full web compositions.** Use the HyperFrames studio for timed HTML, CSS, JavaScript, and local media assets.
 
 ```mermaid
 flowchart LR
@@ -45,7 +46,7 @@ flowchart LR
 
 ## 📦 Requirements
 
-- Node.js 20 or newer
+- Node.js 22.19 or newer (required by the HyperFrames CLI)
 - FFmpeg available on `PATH` (including an H.264 encoder) or the `FFMPEG_PATH` environment variable set to its executable
 - Playwright Chromium, installed with the setup command below
 - A graphics driver and browser-supported WebGL adapter for hardware accelerated scene rendering
@@ -63,6 +64,14 @@ npm start
 ```
 
 Then open **[http://127.0.0.1:3000](http://127.0.0.1:3000)**. Keep the terminal open while Frameforge is running; press `Ctrl+C` there when you’re done.
+
+For HyperFrames rendering, install its pinned Chromium runtime once:
+
+```powershell
+npx hyperframes browser ensure
+```
+
+This downloads the browser used by the HyperFrames renderer. The Three.js page continues to use Playwright Chromium.
 
 If FFmpeg is installed but not on `PATH`, set its executable path before starting the app:
 
@@ -112,6 +121,56 @@ const clipDuration = 12;
 ```
 
 Supported patterns include `CONFIG.duration`, a `DURATION`/`CLIP_DURATION`/`VIDEO_DURATION` constant, `clipDuration` or `videoDuration`, a numeric `duration` constant, and a numeric `duration:` property. Values must be from 1 to 60 seconds. If a scene calculates its duration dynamically or uses another naming convention, enter it in the Duration field yourself.
+
+## 🪄 HyperFrames studio
+
+Open **HyperFrames** from the top navigation or visit **[/hyperframes](http://127.0.0.1:3000/hyperframes)**. This workflow is designed for full compositions made from HTML, CSS, JavaScript, and local assets. It has separate editors for each code file, a live player, project validation, render settings, progress, and MP4 download.
+
+### Build a composition
+
+The **index.html**, **styles.css**, and **script.js** tabs are saved in this browser’s local storage. Start from the built-in animated title template or paste your own composition. A valid project has a composition root with its identity, dimensions, start time, and duration declared in data attributes:
+
+```html
+<main id="root"
+  data-composition-id="main"
+  data-start="0"
+  data-duration="8"
+  data-width="1920"
+  data-height="1080"
+  data-fps="30">
+  <h1 class="title">Hello, world</h1>
+</main>
+```
+
+Use a finite timeline so every timestamp can be rendered deterministically. HyperFrames recognizes its timed clip attributes and CSS animations. For JavaScript-driven animation, register a paused GSAP timeline in `window.__timelines[compositionId]`; the player and renderer can then seek to each exact timestamp. Avoid `Date.now()`, unbounded loops, and animations that only advance with wall-clock time. A static composition can declare `data-no-timeline` on the root.
+
+The starter template demonstrates a paused GSAP timeline. Its GSAP script is loaded from jsDelivr; if you work offline, replace that dependency with locally available code and upload any assets the composition references.
+
+### Preview, validate, and render
+
+Select **Validate** before rendering. The app runs the official HyperFrames project checker and displays its diagnostics. A successful validation enables the isolated player preview and render action. Choose a render quality (`draft`, `looks`, or `delivery`), then select an output resolution when an aspect-ratio-compatible preset is available. Resolution presets are landscape, portrait, and square at 1080p, 1440p, and 4K. The renderer only permits upscaling to an integer multiple that keeps the composition’s aspect ratio.
+
+The composition’s declared duration and frame rate are used by the renderer; there is no duration override in the current CLI. The status panel polls the render job and shows progress, completion, errors, and a generated MP4 download link. HyperFrames rendering uses its own Chromium and FFmpeg pipeline; the Three.js GPU encoder selection does not accelerate this separate path.
+
+### Upload and reference assets
+
+Drop files into the asset area or use **Browse files**. Reference uploaded assets from the `assets/` folder (for example, `assets/background.webp`). Uploads are kept in a per-job temporary project and served only to the isolated preview/render process. The app accepts common image, audio, video, font, JSON, and text files, with limits of 16 files, 20 MB per file, and 40 MB per complete project. Folder paths in uploaded filenames are rejected. Jobs expire after one hour and are removed when the server shuts down.
+
+Remote media and network requests are blocked in the preview sandbox. Upload the media into the project instead. Treat pasted scripts as executable code: use only compositions you trust.
+
+### HyperFrames API
+
+The local server exposes these endpoints for the page and integrations:
+
+| Method and path | Purpose |
+| --- | --- |
+| `GET /hyperframes` | Opens the HyperFrames studio |
+| `POST /api/hyperframes/validate` | Uploads source/assets, runs project checks, returns diagnostics and an isolated preview URL |
+| `POST /api/hyperframes/render` | Starts rendering a previously validated job; returns HTTP `202` and a job ID |
+| `GET /api/hyperframes/jobs/:jobId` | Returns validation/render status, progress, diagnostics, and a download URL when complete |
+| `GET /api/hyperframes/downloads/:jobId` | Streams the completed MP4 using a sanitized download filename |
+
+Validation accepts multipart fields `indexHtml`, `stylesCss`, and `scriptJs`, plus up to 16 `assets` files. Render accepts JSON fields `jobId`, `filename`, `quality`, and optional `resolution`. Use the returned job ID to poll for progress; project filesystem paths are never exposed in API responses. Concurrent HyperFrames CLI work is serialized to keep machine load predictable.
 
 ## 🧩 Scene authoring contract
 
@@ -189,9 +248,12 @@ Successful responses include `videoUrl`, `frames`, `width`, `height`, `fps`, and
 | `server.js` | Express server, request validation, encoder probing, and render orchestration |
 | `render.js` | Playwright frame capture from the deterministic scene preview |
 | `public/index.html` | Editor, output controls, preview controls, and render status UI |
+| `public/hyperframes.html` | HyperFrames code editors, asset upload, preview, validation, and render controls |
 | `public/runner.html` | Sandboxed Three.js runtime and playback/frame-seeking bridge |
+| `hyperframes-service.js` | HyperFrames project validation, isolated previews, render jobs, downloads, and cleanup |
 | `public/render-settings.js` | Supported quality and aspect-ratio dimension calculations |
 | `test/integration.test.js` | Browser and MP4 integration checks |
+| `test/hyperframes.test.js` | HyperFrames route, project checks, render/download, and safety integration checks |
 | `spinlaunch-renderer.js` | Self-contained example scene adapted for Frameforge |
 | `output/` | Generated MP4 files; ignored by Git except for `.gitkeep` |
 
@@ -203,7 +265,7 @@ Run the integration suite with:
 npm test
 ```
 
-The suite uses Playwright Chromium and FFmpeg. It checks the editor and preview, output dimension settings, render progress, and the resulting MP4. Hardware-specific checks require a machine and FFmpeg build with an active supported GPU adapter/encoder.
+The suite uses Playwright Chromium and FFmpeg. It checks the editor and preview, output dimension settings, render progress, and the resulting MP4. HyperFrames integration checks also use the browser installed by `npx hyperframes browser ensure`. Hardware-specific checks require a machine and FFmpeg build with an active supported GPU adapter/encoder.
 
 ## 🛠️ Troubleshooting
 

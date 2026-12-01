@@ -18,6 +18,9 @@
     .brand-mark { width: 38px; height: 38px; display: grid; place-items: center; border: 1px solid #373257; border-radius: 12px; color: #c8c1ff; background: linear-gradient(145deg,#262248,#151727); font-size: 19px; }
     .brand-name { font-size: 15px; font-weight: 700; letter-spacing: -.02em; }
     .brand-sub { margin-top: 2px; color: var(--muted); font-size: 11px; }
+    .app-nav { display: flex; align-items: center; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 10px; background: #101620; }
+    .app-nav a { padding: 7px 10px; border-radius: 7px; color: #9eabc0; font-size: 11px; text-decoration: none; }
+    .app-nav a:hover, .app-nav a[aria-current="page"] { color: #e6e2ff; background: #282443; }
     .local-badge { display: flex; align-items: center; gap: 8px; padding: 8px 11px; color: #a9b4c5; border: 1px solid var(--line); border-radius: 999px; background: #101620; font-size: 11px; }
     .dot { width: 7px; height: 7px; border-radius: 50%; background: #58d49a; box-shadow: 0 0 12px #58d49a80; }
     .intro { margin-bottom: 20px; }
@@ -84,7 +87,7 @@
     .setting select:focus, .setting input:focus { border-color: #8070f4; }
     .hint { margin: 13px 2px 0; color: #68758a; font-size: 10px; line-height: 1.6; }
     kbd { padding: 2px 5px; border: 1px solid #303a4b; border-radius: 4px; color: #a9b4c5; background: #111823; font: inherit; }
-    @media (max-width: 900px) { .shell { padding: 21px 20px 28px; } .workspace { grid-template-columns: 1fr; } textarea, .CodeMirror { height: 360px; } .preview-stage { min-height: unset; } }
+    @media (max-width: 900px) { .shell { padding: 21px 20px 28px; } header { flex-wrap: wrap; } .workspace { grid-template-columns: 1fr; } textarea, .CodeMirror { height: 360px; } .preview-stage { min-height: unset; } }
     @media (max-width: 520px) { .shell { padding: 17px 12px 22px; } header { margin-bottom: 22px; } .workspace { gap: 12px; } .actions { flex-wrap: wrap; } .export-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); } .panel-head { padding-inline: 12px; } }
   </style>
 </head>
@@ -92,6 +95,7 @@
   <main class="shell">
     <header>
       <div class="brand"><div class="brand-mark">✳</div><div><div class="brand-name">Frameforge</div><div class="brand-sub">THREE.JS SCENE STUDIO</div></div></div>
+      <nav class="app-nav" aria-label="Rendering page"><a href="/" aria-current="page">Three.js</a><a href="/hyperframes">HyperFrames</a></nav>
       <div class="header-status">
         <div class="local-badge" title="Browser WebGL adapter"><span class="dot" id="gpuDot" data-state="checking"></span><span class="badge-text" id="gpuStatus">Checking graphics adapter…</span></div>
         <div class="local-badge" title="Available GPU video encoders"><span class="dot" id="encoderDot" data-state="checking"></span><span class="badge-text" id="encoderStatus">Checking GPU encoders…</span></div>

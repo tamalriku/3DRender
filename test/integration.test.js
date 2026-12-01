@@ -70,7 +70,7 @@ test('serves the studio and runs its scene in the sandboxed preview', async () =
     try { void parent.document.title; return true; } catch { return false; }
   }), false, 'sandboxed scene code must not read the parent document');
   await page.locator('#previewBtn').click();
-  await page.locator('#status').getByText('Preview is running.').waitFor({ timeout: 10000 });
+  await page.locator('#status').getByText('Preview is ready.').waitFor({ timeout: 10000 });
   await page.locator('#duration').fill('1');
   await page.locator('#renderBtn').click();
   await page.locator('#renderProgress').waitFor({ state: 'visible' });

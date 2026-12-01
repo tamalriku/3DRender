@@ -5,13 +5,27 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
+import multer from 'multer';
 import { renderFrames } from './render.js';
 import { resolveOutputDimensions } from './public/render-settings.js';
+import {
+  closeHyperFramesService,
+  getHyperFramesDownload,
+  getHyperFramesJob,
+  sanitizeOutputFilename,
+  startHyperFramesPreviewServer,
+  startHyperFramesRender,
+  validateHyperFramesProject
+} from './hyperframes-service.js';
 
 const execFileAsync = promisify(execFile);
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
 const outputDir = path.join(rootDir, 'output');
 const ffmpegPath = process.env.FFMPEG_PATH || 'ffmpeg';
+const hyperFramesUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 20 * 1024 * 1024, files: 16, fields: 3, fieldSize: 1_000_000 }
+});
 export const app = express();
 const port = Number(process.env.PORT || 3000);
 let activePort = port;
@@ -75,6 +89,36 @@ app.use((req, res, next) => {
 });
 app.use(express.json({ limit: '2mb' }));
 app.use('/node_modules', express.static(path.join(rootDir, 'node_modules')));
+app.get('/hyperframes', (_req, res) => res.sendFile(path.join(rootDir, 'public', 'hyperframes.html')));
+app.post('/api/hyperframes/validate', hyperFramesUpload.array('assets', 16), async (req, res, next) => {
+  try {
+    const result = await validateHyperFramesProject(req.body || {}, req.files || []);
+    res.json(result);
+  } catch (error) { next(error); }
+});
+app.post('/api/hyperframes/render', async (req, res, next) => {
+  try {
+    const filename = sanitizeOutputFilename(req.body?.filename);
+    const result = startHyperFramesRender({
+      jobId: String(req.body?.jobId || ''), filename,
+      quality: String(req.body?.quality || 'looks'),
+      resolution: req.body?.resolution ? String(req.body.resolution) : null
+    });
+    res.status(202).json(result);
+  } catch (error) { next(error); }
+});
+app.get('/api/hyperframes/jobs/:jobId', (req, res) => {
+  const job = getHyperFramesJob(req.params.jobId);
+  if (!job) return res.status(404).json({ error: 'HyperFrames job was not found or has expired.' });
+  return res.json(job);
+});
+app.get('/api/hyperframes/downloads/:jobId', (req, res, next) => {
+  const download = getHyperFramesDownload(req.params.jobId);
+  if (!download) return res.status(404).json({ error: 'This HyperFrames render is not ready to download.' });
+  return res.download(download.path, download.filename, (error) => {
+    if (error && !res.headersSent) next(error);
+  });
+});
 app.use(express.static(path.join(rootDir, 'public')));
 app.use('/output', express.static(outputDir, { fallthrough: false, dotfiles: 'deny' }));
 
@@ -194,6 +238,11 @@ app.post('/api/render', async (req, res) => {
 
 app.use((error, _req, res, _next) => {
   if (error instanceof SyntaxError && 'body' in error) return res.status(400).json({ error: 'Request body must be valid JSON.' });
+  if (error instanceof multer.MulterError) {
+    const status = error.code === 'LIMIT_FILE_SIZE' || error.code === 'LIMIT_FILE_COUNT' ? 413 : 400;
+    return res.status(status).json({ error: error.code === 'LIMIT_FILE_SIZE' ? 'An uploaded asset is larger than the 20 MB per-file limit.' : error.message });
+  }
+  if (error.status) return res.status(error.status).json({ error: error.message });
   console.error(error);
   return res.status(500).json({ error: 'An unexpected server error occurred.' });
 });
@@ -204,6 +253,8 @@ export function startServer(listenPort = port) {
     activePort = address.port;
     console.log(`Frameforge is ready at http://127.0.0.1:${address.port}`);
   });
+  server.once('listening', () => { void startHyperFramesPreviewServer().catch((error) => console.error('HyperFrames preview server failed to start:', error.message)); });
+  server.once('close', () => { void closeHyperFramesService(); });
   return server;
 }
 
