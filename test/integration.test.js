@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
+import { createServer } from 'node:http';
+import { createReadStream } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
@@ -85,44 +87,40 @@ test('serves the studio and runs its scene in the sandboxed preview', async () =
 
 test('HyperFrames preview controls play, pause, seek, and step one frame with arrow keys', async () => {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
-  await page.addInitScript(() => {
-    class MockHyperframesPlayer extends HTMLElement {
-      static get observedAttributes() { return ['src']; }
-      constructor() {
-        super();
-        this._time = 0;
-        this._paused = true;
-        this.duration = 5;
-      }
-      get currentTime() { return this._time; }
-      get paused() { return this._paused; }
-      attributeChangedCallback(name, oldValue, value) {
-        if (name === 'src' && value && value !== oldValue) {
-          setTimeout(() => this.dispatchEvent(new Event('ready')), 0);
-        }
-      }
-      play() { this._paused = false; this.dispatchEvent(new Event('play')); }
-      pause() { this._paused = true; this.dispatchEvent(new Event('pause')); }
-      seek(time) {
-        this._time = Math.max(0, Math.min(this.duration, time));
-        this._paused = true;
-        this.dispatchEvent(new Event('timeupdate'));
-        this.dispatchEvent(new Event('pause'));
-      }
+  const runtimePath = path.join(process.cwd(), 'node_modules', '@hyperframes', 'player', 'dist', 'hyperframe.runtime.iife.js');
+  const previewHtml = `<!doctype html><html><head><meta charset="utf-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data: blob:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; worker-src 'self' blob:">
+    <style>html,body{margin:0;background:#10131e}#root{position:relative;width:1920px;height:1080px;overflow:hidden;color:white}#motion{position:absolute;left:400px;top:400px;width:200px;height:200px;background:#8b7bff;animation:move 5s linear both}@keyframes move{to{transform:translateX(500px)}}</style>
+    <script src="./hyperframe.runtime.iife.js"></script></head><body>
+    <main id="root" data-composition-id="main" data-start="0" data-duration="5" data-width="1920" data-height="1080" data-fps="30" data-no-timeline><div id="motion"></div></main>
+    </body></html>`;
+  const previewServer = createServer((request, response) => {
+    if (request.url === '/preview/index.html') {
+      response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      response.end(previewHtml);
+    } else if (request.url === '/preview/hyperframe.runtime.iife.js') {
+      response.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8' });
+      createReadStream(runtimePath).pipe(response);
+    } else {
+      response.writeHead(404).end('Not found');
     }
-    customElements.define('hyperframes-player', MockHyperframesPlayer);
   });
+  await new Promise((resolve, reject) => {
+    previewServer.once('listening', resolve);
+    previewServer.once('error', reject);
+    previewServer.listen(0, '127.0.0.1');
+  });
+  const previewUrl = `http://127.0.0.1:${previewServer.address().port}/preview/index.html`;
   await page.route('**/api/hyperframes/validate', async (route) => {
     await route.fulfill({ json: {
-      jobId: 'preview-test', status: 'validated', previewUrl: 'http://127.0.0.1:9999/preview/index.html',
+      jobId: 'preview-test', status: 'validated', previewUrl,
       composition: { width: 1920, height: 1080, duration: 5, fps: 30 }, errors: [], warnings: [], report: null
     } });
   });
   try {
     await page.goto(`${baseUrl}/hyperframes`);
     await page.locator('#validateBtn').click();
-    await page.locator('#previewPlayBtn').waitFor({ state: 'visible' });
-    await page.waitForFunction(() => !document.querySelector('#previewPlayBtn').disabled);
+    await page.waitForFunction(() => !document.querySelector('#previewPlayBtn').disabled, null, { timeout: 15000 });
 
     await page.locator('#nextFrameBtn').click();
     assert.ok(Math.abs(Number(await page.locator('#previewSeek').inputValue()) - 1 / 30) < 0.000001);
@@ -138,6 +136,7 @@ test('HyperFrames preview controls play, pause, seek, and step one frame with ar
     assert.equal(await page.locator('#hyperframesPlayer').evaluate((element) => element.paused), true);
   } finally {
     await page.close();
+    await new Promise((resolve) => previewServer.close(resolve));
   }
 });
 

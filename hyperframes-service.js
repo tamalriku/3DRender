@@ -10,6 +10,7 @@ import express from 'express';
 const execFileAsync = promisify(execFile);
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
 const cliEntry = path.join(rootDir, 'node_modules', 'hyperframes', 'bin', 'hyperframes.mjs');
+const playerRuntimePath = path.join(rootDir, 'node_modules', '@hyperframes', 'player', 'dist', 'hyperframe.runtime.iife.js');
 const tempRoot = path.join(os.tmpdir(), 'frameforge-hyperframes');
 const MAX_ASSETS = 16;
 const MAX_ASSET_BYTES = 20 * 1024 * 1024;
@@ -242,6 +243,13 @@ function normalizeProjectHtml(html, stylesCss, scriptJs) {
   return result;
 }
 
+export function injectPreviewRuntime(html) {
+  if (/hyperframe\.runtime\.iife\.js/i.test(html)) return html;
+  const runtimeTag = '<script src="hyperframe.runtime.iife.js"></script>';
+  if (/<\/head\s*>/i.test(html)) return html.replace(/<\/head\s*>/i, `${runtimeTag}\n</head>`);
+  return html.replace(/<body\b[^>]*>/i, (bodyTag) => `${runtimeTag}\n${bodyTag}`);
+}
+
 function cleanUploadedName(originalName) {
   const supplied = String(originalName || '').replace(/\\/g, '/');
   const basename = supplied.split('/').at(-1) || '';
@@ -423,7 +431,7 @@ export function startHyperFramesPreviewServer() {
   if (previewServer?.listening) return Promise.resolve(previewServer);
   if (previewServerPromise) return previewServerPromise;
   const previewApp = express();
-  previewApp.use((req, res) => {
+  previewApp.use(async (req, res) => {
     res.setHeader('Content-Security-Policy', CSP);
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
@@ -436,6 +444,19 @@ export function startHyperFramesPreviewServer() {
     const projectRoot = path.resolve(job.projectDir);
     const filePath = path.resolve(projectRoot, ...fileParts);
     if (!filePath.startsWith(`${projectRoot}${path.sep}`)) return res.status(404).send('Preview file not found.');
+    if (fileParts.length === 1 && fileParts[0] === 'hyperframe.runtime.iife.js') {
+      return res.sendFile(playerRuntimePath, { headers: { 'Content-Type': 'text/javascript; charset=utf-8' } }, (error) => {
+        if (error && !res.headersSent) res.status(404).send('HyperFrames preview runtime could not be loaded.');
+      });
+    }
+    if (fileParts.length === 1 && fileParts[0] === 'index.html') {
+      try {
+        const source = await fs.readFile(filePath, 'utf8');
+        return res.type('html').send(injectPreviewRuntime(source));
+      } catch (error) {
+        return res.status(error.code === 'ENOENT' ? 404 : 500).send('Preview composition could not be loaded.');
+      }
+    }
     res.sendFile(filePath, { dotfiles: 'deny' }, (error) => {
       if (error && !res.headersSent) res.status(error.code === 'ENOENT' ? 404 : 500).send('Preview file could not be served.');
     });

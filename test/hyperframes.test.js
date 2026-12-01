@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { startServer } from '../server.js';
-import { closeHyperFramesService, sanitizeOutputFilename, validateCompositionContract, validateHyperFramesProject } from '../hyperframes-service.js';
+import { closeHyperFramesService, injectPreviewRuntime, sanitizeOutputFilename, validateCompositionContract, validateHyperFramesProject } from '../hyperframes-service.js';
 
 let server;
 let baseUrl;
@@ -63,6 +63,14 @@ test('validates the composition contract and sanitizes output names', () => {
   assert.deepEqual(validateCompositionContract(composition).errors, []);
   assert.equal(sanitizeOutputFilename('../my final.mp4'), 'my final.mp4');
   assert.throws(() => sanitizeOutputFilename('...'), /filename/);
+});
+
+test('injects the player runtime into preview HTML while leaving render source independent', () => {
+  const html = '<!doctype html><html><head><title>Preview</title></head><body><main id="root"></main></body></html>';
+  const previewHtml = injectPreviewRuntime(html);
+  assert.match(previewHtml, /<head><title>Preview<\/title><script src="hyperframe\.runtime\.iife\.js"><\/script>/);
+  assert.equal(injectPreviewRuntime(previewHtml), previewHtml, 'the runtime should not be injected twice');
+  assert.equal(html.includes('hyperframe.runtime.iife.js'), false, 'the stored render source remains untouched');
 });
 
 test('rejects asset path traversal before writing a project', async () => {
