@@ -4,6 +4,7 @@ import importlib.util
 from pathlib import Path
 
 from providers.base import VoiceProvider
+from model_installer import model_manifest
 
 
 class CosyVoiceProvider(VoiceProvider):
@@ -30,13 +31,15 @@ class CosyVoiceProvider(VoiceProvider):
         return self._model
 
     def health(self) -> dict:
-        available = importlib.util.find_spec("cosyvoice") is not None and self.model_dir.is_dir() and any(self.model_dir.rglob("*.pt"))
-        return {"provider": self.id, "available": available, "dependenciesInstalled": importlib.util.find_spec("cosyvoice") is not None,
-                "modelInstalled": bool(available), "modelId": self.model_id,
-                "message": None if available else "Install the CosyVoice runtime and Apache-2.0 model checkpoint to use this provider."}
+        dependencies_installed = importlib.util.find_spec("cosyvoice") is not None
+        installed = model_manifest(self.id, self.model_dir) is not None
+        available = dependencies_installed and installed
+        return {"provider": self.id, "available": available, "dependenciesInstalled": dependencies_installed,
+                "modelInstalled": installed, "modelInstallable": True, "modelId": self.model_id,
+                "message": None if available else ("The model files are downloaded, but the CosyVoice runtime is not installed." if installed else "Download the official Apache-2.0 model files to enable CosyVoice.")}
 
     def hardware_requirements(self) -> dict:
-        return {"minimumRamGb": 16, "recommendedRamGb": 32, "gpu": "NVIDIA CUDA recommended; CPU use is slower", "vramGbRecommended": 12, "modelDownloadGb": 10}
+        return {"minimumRamGb": 16, "recommendedRamGb": 32, "gpu": "NVIDIA CUDA recommended; CPU use is slower", "vramGbRecommended": 12, "modelDownloadGb": 6.8}
 
     def generateSpeech(self, *, text: str, voiceId: str, language: str, speed: float, format: str, referenceAudio: str | None = None, referenceText: str | None = None) -> tuple[bytes, int]:
         if not referenceAudio:

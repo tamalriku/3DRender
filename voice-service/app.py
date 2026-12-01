@@ -19,6 +19,7 @@ from fastapi.responses import FileResponse, JSONResponse
 
 from config import DATA_ROOT, MAX_SCRIPT_CHARS, MODEL_ROOT, REGISTRY_SOURCE, USAGE_MODE
 from jobs import configure_provider_pool, create_job, generation_lock, get_audio, get_job
+from model_installer import BUILTIN_MODELS, install_builtin_model, model_downloaded_bytes
 from providers.chatterbox import ChatterboxProvider
 from providers.cosyvoice import CosyVoiceProvider
 from providers.f5_tts import F5TTSProvider
@@ -38,6 +39,8 @@ PROVIDERS = {
     "kokoro": KokoroProvider(MODEL_ROOT / "kokoro" / "active", USAGE_MODE),
 }
 configure_provider_pool(PROVIDERS)
+_model_install_jobs: dict[str, dict] = {}
+_active_model_install: dict[str, str] = {}
 
 
 def _session(value: str | None) -> str:
@@ -113,6 +116,73 @@ async def health():
 async def provider_capabilities(x_voice_session: Annotated[str | None, Header()] = None):
     _session(x_voice_session)
     return {"providers": [{**provider.capabilities(), **provider.health()} for provider in PROVIDERS.values()]}
+
+
+def _public_install_job(job: dict) -> dict:
+    result = {key: value for key, value in job.items() if key != "sessionId"}
+    if result["status"] == "running":
+        downloaded = model_downloaded_bytes(result["provider"])
+        total = int(result.get("totalBytes") or BUILTIN_MODELS[result["provider"]]["estimatedBytes"])
+        result["downloadedBytes"] = downloaded
+        result["totalBytes"] = total
+        if total:
+            result["progress"] = max(result["progress"], min(88, 5 + int(downloaded * 83 / total)))
+    return result
+
+
+@app.post("/models/install")
+async def start_model_install(payload: dict, x_voice_session: Annotated[str | None, Header()] = None):
+    session_id = _session(x_voice_session)
+    provider_id = str(payload.get("provider", ""))
+    if provider_id not in BUILTIN_MODELS:
+        raise HTTPException(400, "Choose a built-in model with a supported downloader.")
+    existing_id = _active_model_install.get(provider_id)
+    if existing_id and _model_install_jobs.get(existing_id, {}).get("status") == "running":
+        existing = _model_install_jobs[existing_id]
+        if existing["sessionId"] != session_id:
+            raise HTTPException(409, "This model is already downloading in another local browser session.")
+        return _public_install_job(existing)
+    job_id = str(uuid.uuid4())
+    job = {"id": job_id, "provider": provider_id, "sessionId": session_id, "status": "running",
+           "progress": 1, "stage": "Starting model download", "error": None, "result": None,
+           "createdAt": time.time(), "totalBytes": BUILTIN_MODELS[provider_id]["estimatedBytes"]}
+    _model_install_jobs[job_id] = job
+    _active_model_install[provider_id] = job_id
+    asyncio.create_task(_run_model_install(job))
+    return _public_install_job(job)
+
+
+async def _run_model_install(job: dict) -> None:
+    provider_id = job["provider"]
+    try:
+        def update_progress(update: dict) -> None:
+            job.update(update)
+            job["status"] = "running"
+
+        async with generation_lock():
+            result = await asyncio.to_thread(install_builtin_model, provider_id, update_progress)
+        provider = PROVIDERS[provider_id]
+        if hasattr(provider, "_model"):
+            provider._model = None
+        if hasattr(provider, "_pipeline"):
+            provider._pipeline = None
+        if provider_id == "kokoro":
+            provider._model = None
+        job.update({"status": "completed", "progress": 100, "stage": "Model installation complete", "result": result})
+    except Exception as exc:
+        job.update({"status": "failed", "stage": "Model installation failed", "error": str(exc)[:500]})
+    finally:
+        if _active_model_install.get(provider_id) == job["id"]:
+            _active_model_install.pop(provider_id, None)
+
+
+@app.get("/models/install/{job_id}")
+async def model_install_status(job_id: str, x_voice_session: Annotated[str | None, Header()] = None):
+    job = _model_install_jobs.get(job_id)
+    session_id = _session(x_voice_session)
+    if not job or job["sessionId"] != session_id:
+        raise HTTPException(404, "Model installation job was not found in this browser session.")
+    return _public_install_job(job)
 
 
 @app.get("/voices")

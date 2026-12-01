@@ -25,3 +25,11 @@ def test_provider_capability_contract_and_licenses(tmp_path):
 def test_f5_provider_refuses_commercial_usage(tmp_path):
     provider = F5TTSProvider(tmp_path, "commercial")
     assert provider.health()["available"] is False
+
+
+def test_kokoro_exposes_all_downloaded_multilingual_presets():
+    provider = KokoroProvider(Path("."))
+    voices = provider.preset_voices
+    assert len(voices) == 54
+    assert len({voice["id"] for voice in voices}) == 54
+    assert {voice["languages"][0] for voice in voices} == {"en", "es", "fr", "hi", "it", "ja", "pt", "zh"}

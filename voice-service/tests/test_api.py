@@ -58,6 +58,20 @@ def test_reject_invalid_session(client):
     assert client.get("/registry/status", headers={"X-Voice-Session": "not-a-session"}).status_code == 400
 
 
+def test_optional_models_have_direct_installer_actions(client, monkeypatch):
+    for provider_id in ("kokoro", "cosyvoice"):
+        monkeypatch.setattr(voice_app.PROVIDERS[provider_id], "health", lambda: {
+            "available": False, "dependenciesInstalled": False, "modelInstalled": False, "modelInstallable": True,
+        })
+    headers = {"X-Voice-Session": "88b642c3-88d3-44a8-a4ae-d3d9f7e3d2c1"}
+    catalog = client.get("/voices/presets", headers=headers).json()
+    optional = [voice for voice in catalog["voices"] if voice["provider"] in {"kokoro", "cosyvoice"}]
+    assert optional
+    assert all(voice["modelInstallable"] for voice in optional)
+    assert all(not voice["modelInstalled"] for voice in optional)
+    assert client.post("/models/install", headers=headers, json={"provider": "unknown"}).status_code == 400
+
+
 def test_profile_consent_owner_scope_edit_and_delete(client, monkeypatch):
     class Provider:
         id = "chatterbox"

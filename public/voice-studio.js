@@ -1,6 +1,6 @@
 const API = '/api/voice';
 const CONSENT_TERMS = 'voice-consent-1';
-const state = { sessionId: localStorage.getItem('frameforge-voice-session'), voices: [], selectedVoice: null, segments: [], currentJob: null, segmentAudio: new Map(), providerStatus: [], audioStart: 0, audioEnd: 0 };
+const state = { sessionId: localStorage.getItem('frameforge-voice-session'), voices: [], selectedVoice: null, segments: [], currentJob: null, segmentAudio: new Map(), providerStatus: [], audioStart: 0, audioEnd: 0, installButtonsShown: new Set(), kokoroOpen: false };
 const $ = (id) => document.getElementById(id);
 
 if (!state.sessionId || !/^[0-9a-f-]{36}$/i.test(state.sessionId)) {
@@ -140,7 +140,11 @@ function renderVoiceCard(voice, isSelected = false, userVoice = false) {
   const available = Boolean(voice.available);
   const language = (voice.languages || []).map((item) => item.toUpperCase()).join(', ');
   card.className = `voice-card ${available ? '' : 'unavailable'} ${isSelected ? 'selected' : ''}`;
-  card.innerHTML = `<div class="voice-main"><div class="voice-avatar">${userVoice ? '◉' : '♫'}</div><div style="min-width:0"><div class="voice-name">${escapeText(voice.displayName || voice.name)}</div><span class="voice-sub">${escapeText(voice.description || voice.accent || voice.provider || '')} · ${escapeText(language)}</span><div class="badge-row"><span class="mini-badge ${badgeClass(voice.license)}">${escapeText(voice.license || 'User voice')}</span><span class="mini-badge">${escapeText(voice.qualityTier || 'standard')}</span>${available ? '' : '<span class="mini-badge">model not installed</span>'}</div></div></div><div class="voice-actions"><button type="button" data-voice-action="sample" ${voice.sampleAvailable ? '' : 'disabled'} title="${voice.sampleAvailable ? 'Play sample' : 'No sample audio installed'}">▶</button><button type="button" class="select-voice" data-voice-action="select" ${available ? '' : 'disabled'}>${isSelected ? 'Selected' : available ? 'Use voice' : 'Unavailable'}</button>${userVoice ? '<button type="button" data-voice-action="edit">Edit</button><button type="button" class="delete-voice" data-voice-action="delete">Delete</button>' : ''}</div>`;
+  const hasInstallAction = !available && !voice.modelInstalled && voice.modelInstallable && !state.installButtonsShown.has(voice.provider);
+  if (hasInstallAction) state.installButtonsShown.add(voice.provider);
+  const unavailableLabel = voice.modelInstalled ? 'runtime not installed' : 'model not installed';
+  card.innerHTML = `<div class="voice-main"><div class="voice-avatar">${userVoice ? '◉' : '♫'}</div><div style="min-width:0"><div class="voice-name">${escapeText(voice.displayName || voice.name)}</div><span class="voice-sub">${escapeText(voice.description || voice.accent || voice.provider || '')} · ${escapeText(language)}</span><div class="badge-row"><span class="mini-badge ${badgeClass(voice.license)}">${escapeText(voice.license || 'User voice')}</span><span class="mini-badge">${escapeText(voice.qualityTier || 'standard')}</span>${available ? '' : `<span class="mini-badge" title="${escapeText(voice.installMessage || '')}">${unavailableLabel}</span>`}</div></div></div><div class="voice-actions">${hasInstallAction ? `<button type="button" class="button secondary small" data-install-model="${escapeText(voice.provider)}">Download model</button>` : ''}<button type="button" data-voice-action="sample" ${voice.sampleAvailable ? '' : 'disabled'} title="${voice.sampleAvailable ? 'Play sample' : 'No sample audio installed'}">▶</button><button type="button" class="select-voice" data-voice-action="select" ${available ? '' : 'disabled'}>${isSelected ? 'Selected' : available ? 'Use voice' : 'Unavailable'}</button>${userVoice ? '<button type="button" data-voice-action="edit">Edit</button><button type="button" class="delete-voice" data-voice-action="delete">Delete</button>' : ''}</div>`;
+  card.querySelector('[data-install-model]')?.addEventListener('click', (event) => installModel(voice.provider, event.currentTarget));
   card.querySelector('[data-voice-action="select"]')?.addEventListener('click', () => {
     state.selectedVoice = voice;
     $('selectedVoiceLabel').textContent = voice.displayName || voice.name;
@@ -187,8 +191,11 @@ function renderVoices() {
   const useCase = $('useCaseFilter').value;
   const matches = (voice) => (!language || voice.languages?.includes(language)) && (!useCase || voice.useCases?.includes(useCase)) && (!query || `${voice.displayName || voice.name} ${voice.description || ''} ${voice.accent || ''} ${(voice.useCases || []).join(' ')} ${(voice.tags || []).join(' ')}`.toLowerCase().includes(query));
   const presets = state.voices.filter((voice) => voice.kind === 'preset' && matches(voice));
+  const kokoroVoices = presets.filter((voice) => voice.provider === 'kokoro');
+  const otherPresets = presets.filter((voice) => voice.provider !== 'kokoro');
   const community = state.voices.filter((voice) => voice.kind === 'community' && matches(voice));
   const mine = state.voices.filter((voice) => voice.kind === 'user' && matches(voice));
+  state.installButtonsShown.clear();
   const presetHost = $('presetVoices');
   presetHost.replaceChildren();
   const relevant = presets;
@@ -196,7 +203,29 @@ function renderVoices() {
   if (!relevant.length) {
     presetHost.innerHTML = '<div class="empty-state compact">No built-in preset is catalogued for this language yet.</div>';
   } else {
-    for (const voice of relevant) presetHost.append(renderVoiceCard(voice, state.selectedVoice?.id === voice.id));
+    for (const voice of otherPresets) presetHost.append(renderVoiceCard(voice, state.selectedVoice?.id === voice.id));
+    if (kokoroVoices.length) {
+      const details = document.createElement('details');
+      details.className = 'kokoro-disclosure';
+      details.open = state.kokoroOpen || Boolean(query);
+      details.addEventListener('toggle', () => { state.kokoroOpen = details.open; });
+      const summary = document.createElement('summary');
+      const title = document.createElement('span');
+      title.className = 'kokoro-summary-title';
+      title.textContent = 'Kokoro';
+      const meta = document.createElement('span');
+      meta.className = 'kokoro-summary-meta';
+      const readyCount = kokoroVoices.filter((voice) => voice.available).length;
+      const modelInstalled = kokoroVoices.some((voice) => voice.modelInstalled);
+      meta.textContent = `${kokoroVoices.length} voices · ${readyCount ? `${readyCount} ready` : modelInstalled ? 'runtime not installed' : 'model not installed'}`;
+      summary.append(title, meta);
+      details.append(summary);
+      const kokoroList = document.createElement('div');
+      kokoroList.className = 'voice-list kokoro-voice-list';
+      for (const voice of kokoroVoices) kokoroList.append(renderVoiceCard(voice, state.selectedVoice?.id === voice.id));
+      details.append(kokoroList);
+      presetHost.append(details);
+    }
   }
   const mineHost = $('myVoices');
   mineHost.replaceChildren();
@@ -490,6 +519,42 @@ async function checkUpdates() {
     $('registryStatus').textContent = error.message;
     toast(error.message, 'error');
   } finally { $('checkUpdatesBtn').disabled = false; }
+}
+
+const BUILTIN_MODEL_DOWNLOADS = {
+  kokoro: { label: 'Kokoro', size: 'about 400 MB', license: 'Apache-2.0', runtime: 'The Kokoro runtime is installed automatically.' },
+  cosyvoice: { label: 'CosyVoice 3', size: 'about 6.8 GB', license: 'Apache-2.0', runtime: 'This downloads the official weights. CosyVoice has separate upstream runtime requirements, so generation may still require additional setup.' },
+};
+
+async function installModel(provider, button) {
+  const model = BUILTIN_MODEL_DOWNLOADS[provider];
+  if (!model) return;
+  if (!confirm(`Download ${model.label}?\n\nSize: ${model.size}\nLicense: ${model.license}\n${model.runtime}\n\nFiles are downloaded from the official Hugging Face model repository.`)) return;
+  const originalLabel = button.textContent;
+  button.disabled = true;
+  button.textContent = 'Starting…';
+  try {
+    let response = await request('/models/install', { method: 'POST', body: { provider } });
+    let job = await response.json();
+    while (job.status === 'running') {
+      button.textContent = job.progress > 5 ? `Downloading ${job.progress}%` : 'Downloading…';
+      $('registryStatus').textContent = `${model.label} · ${job.stage || 'Downloading model files'}`;
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      response = await request(`/models/install/${encodeURIComponent(job.id)}`);
+      job = await response.json();
+    }
+    if (job.status !== 'completed') throw new Error(job.error || 'Model download did not complete.');
+    await refreshStatus();
+    if (provider === 'cosyvoice' && !job.result?.dependenciesInstalled) {
+      toast('CosyVoice model files downloaded. Its separate runtime still needs setup before generation.', 'success');
+    } else {
+      toast(`${model.label} model and runtime are ready.`, 'success');
+    }
+  } catch (error) {
+    toast(error.message, 'error');
+    button.disabled = false;
+    button.textContent = originalLabel;
+  }
 }
 
 async function installUpdate(update) {

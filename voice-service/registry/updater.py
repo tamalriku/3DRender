@@ -245,10 +245,16 @@ def registry_status() -> dict:
     for model in registry.get("models", []):
         root = MODEL_ROOT / str(model.get("provider", ""))
         active = root / "active"
-        manifest = active / "install.json"
-        installed = active.is_dir()
+        manifest = next((active / name for name in ("frameforge-model.json", "frameforge-install.json", "install.json")
+                         if (active / name).is_file()), active / "frameforge-model.json")
+        installed = manifest.is_file()
+        try:
+            active_version = json.loads(manifest.read_text(encoding="utf-8")).get("version") if installed else None
+        except (OSError, json.JSONDecodeError):
+            active_version = None
+            installed = False
         models.append({**model, "installed": installed, "active": installed,
-                       "activeVersion": json.loads(manifest.read_text()).get("version") if manifest.is_file() else None,
+                       "activeVersion": active_version,
                        "rollbackAvailable": (root / ".previous").is_dir()})
     return {"registryVersion": registry.get("registryVersion"), "models": models,
             "disk": {"freeBytes": usage.free, "totalBytes": usage.total}, "updateSourceConfigured": bool(REGISTRY_SOURCE or registry.get("updateSource"))}

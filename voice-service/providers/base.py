@@ -57,7 +57,9 @@ class VoiceProvider(ABC):
     def listVoices(self) -> list[dict]:
         state = self.health()
         return [dict(voice, provider=self.id, modelId=self.model_id, license=self.license,
-                     commercialUse=self.license_type != "non-commercial", available=bool(state.get("available")))
+                     commercialUse=self.license_type != "non-commercial", available=bool(state.get("available")),
+                     modelInstalled=bool(state.get("modelInstalled")), dependenciesInstalled=bool(state.get("dependenciesInstalled")),
+                     modelInstallable=bool(state.get("modelInstallable")), installMessage=state.get("message"))
                 for voice in self.preset_voices]
 
     def createVoiceProfile(self, referenceAudio: str, metadata: dict) -> dict:
