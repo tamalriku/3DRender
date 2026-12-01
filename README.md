@@ -154,9 +154,52 @@ The composition’s declared duration and frame rate are used by the renderer; t
 
 ### Upload and reference assets
 
-Drop files into the asset area or use **Browse files**. Reference uploaded assets from the `assets/` folder (for example, `assets/background.webp`). Uploads are kept in a per-job temporary project and served only to the isolated preview/render process. The app accepts common image, audio, video, font, JSON, and text files, with limits of 16 files, 20 MB per file, and 40 MB per complete project. Folder paths in uploaded filenames are rejected. Jobs expire after one hour and are removed when the server shuts down.
+The asset area packages media and supporting files with your composition. Use **Choose files** to browse for files or drag them onto the area. The selected filenames appear below the control. Click **Validate** to upload the files into the temporary project used by the preview and renderer.
 
-Remote media and network requests are blocked in the preview sandbox. Upload the media into the project instead. Treat pasted scripts as executable code: use only compositions you trust.
+In your code, refer to each uploaded file by its filename with the `assets/` prefix. The app places every upload directly in that folder; you do not need to create or upload an `assets` directory.
+
+**Use an image in CSS:**
+
+```css
+#root {
+  background-image: url("assets/background.webp");
+  background-size: cover;
+  background-position: center;
+}
+```
+
+**Show an image in HTML:**
+
+```html
+<img src="assets/logo.png" alt="Company logo">
+```
+
+**Add local audio or video:**
+
+```html
+<audio src="assets/music.mp3" controls></audio>
+<video src="assets/intro.mp4" controls playsinline></video>
+```
+
+For predictable playback in an automatically rendered video, control audio/video timing from the composition timeline and make sure playback is allowed by the browser. For example, autoplaying video generally needs the `muted` attribute. Add `controls` while testing if you want playback controls in the preview.
+
+**Load an uploaded font:**
+
+```css
+@font-face {
+  font-family: "Brand Font";
+  src: url("assets/brand-font.woff2") format("woff2");
+  font-display: swap;
+}
+
+body {
+  font-family: "Brand Font", sans-serif;
+}
+```
+
+Accepted file types include PNG, JPG/JPEG, WebP, GIF, AVIF, SVG, MP3, WAV, OGG, M4A, AAC, FLAC, MP4, WebM, MOV, WOFF/WOFF2, TTF, OTF, JSON, and TXT. You can upload up to 16 files, each up to 20 MB, with a 40 MB limit for the full project. Upload individual files rather than folders. Filenames must be unique within the upload and cannot contain folder paths; avoid renaming a file in your code without also changing its reference.
+
+Uploads are held in the server’s per-job temporary project. Revalidate after changing your source or selected assets so the preview and render use the latest files. Job files expire after one hour and are removed when the app server shuts down. Remote media can be unavailable in the isolated preview/render environment, so uploading the required files is the most reliable approach. Treat pasted scripts as executable code and use only compositions you trust.
 
 ### HyperFrames API
 
