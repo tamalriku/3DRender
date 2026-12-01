@@ -26,6 +26,7 @@ Write a scene, bring it to life in the preview, and turn it into a polished MP4 
 - ▶ **Shape the motion.** Preview, play, pause, scrub the timeline, and step frame by frame with **‹ / ›** or the arrow keys.
 - ⏱️ **Skip the guesswork.** Numeric scene durations are detected and copied into the Duration setting.
 - 🎥 **Choose your finish.** Export deterministic H.264 MP4 at your preferred shape, resolution, and frame rate.
+- 🎙️ **Add voice and sound.** Upload or record narration, choose effects from your local SFX folders, and line up tracks before export.
 - 🚀 **See what is accelerating.** Check the active WebGL adapter, available encoders, and render progress.
 - 🪄 **Make full web compositions.** Use the HyperFrames studio for timed HTML, CSS, JavaScript, and local media assets.
 
@@ -110,6 +111,20 @@ Here are the exact dimensions for the most-used shapes:
 | 4K | 3840 × 2160 | 2160 × 3840 |
 
 After rendering, use the **Download MP4** link under the preview. The render progress display reports frame capture, encoding, and the encoder that completed the export.
+
+### 🎙️ Add voiceover and sound effects
+
+Both the Three.js and HyperFrames pages include an audio track panel. You can upload an existing narration or sound, record narration through your microphone, or add a sound directly from the configured SFX library. Allow microphone access when the browser asks to record a voiceover. Each track has a start time, trim in/out, volume, and fade in/out controls. Turn **Preview audio** on to hear tracks alongside the animation while playing or scrubbing.
+
+On the Three.js page, the final render combines the audio tracks with the MP4 after frame encoding. On the HyperFrames page, selected tracks are mixed into the finished HyperFrames video while preserving any audio already present in the composition. The video stream is copied during that mix, so the audio step does not repeat GPU video encoding.
+
+Audio uploads support WAV, MP3, OGG, M4A, AAC, FLAC, AIFF, Opus, and WebM. Uploads are limited to 100 MB per file, 250 MB total per render, and 16 tracks. Sounds selected from the local SFX library are read directly by the app and do not count toward upload limits.
+
+#### Configure local SFX folders
+
+SFX packs stay on the local computer rather than being copied into the repository. To expose your folders to the app, copy `.sfx-library.example.json` to `.sfx-library.local.json`, then edit the folder paths. Restart Frameforge to refresh the library. This local file is ignored by Git. Alternatively, set `FRAMEFORGE_SFX_DIRS` to a list of folder paths separated by the operating system’s path separator.
+
+The current local workspace references the four supplied folders: **VideoEditingSFX - Free Pack**, **Foley**, **free-office-sound-effects**, and **Social SFX Pack - Collection 1**. Their private configuration and approximately 540 MB of source audio are ignored by Git, so a fresh clone does not include them. The app indexes audio filenames and sizes, then reads only sounds you add to a render.
 
 ### ⏱️ Automatic duration detection
 
@@ -214,7 +229,7 @@ The local server exposes these endpoints for the page and integrations:
 | `GET /api/hyperframes/jobs/:jobId` | Returns validation/render status, progress, diagnostics, and a download URL when complete |
 | `GET /api/hyperframes/downloads/:jobId` | Streams the completed MP4 using a sanitized download filename |
 
-Validation accepts multipart fields `indexHtml`, `stylesCss`, and `scriptJs`, plus up to 16 `assets` files. Render accepts JSON fields `jobId`, `filename`, `quality`, and optional `resolution`. Use the returned job ID to poll for progress; project filesystem paths are never exposed in API responses. Concurrent HyperFrames CLI work is serialized to keep machine load predictable.
+Validation accepts multipart fields `indexHtml`, `stylesCss`, and `scriptJs`, plus up to 16 `assets` files. Render accepts multipart text fields `jobId`, `filename`, `quality`, optional `resolution`, and optional `audioTracks` JSON, plus `audioFiles` uploads referenced by their `fileIndex`. Library sounds use their opaque `libraryId`. Use the returned job ID to poll for progress; project filesystem paths are never exposed in API responses. Concurrent HyperFrames CLI work is serialized to keep machine load predictable.
 
 ## 🧩 Scene authoring contract
 
@@ -267,7 +282,9 @@ The local Express server exposes a small API used by the studio UI:
 | `GET /api/health` | Returns `{ "ok": true }` when the server is running |
 | `GET /api/gpu` | Returns availability and probe details for NVIDIA NVENC and AMD AMF |
 | `GET /api/render/progress` | Returns the current render status, stage, percentage, frame counts, detected GPU, and encoder when known |
-| `POST /api/render` | Renders a scene and returns the MP4 URL and output settings |
+| `GET /api/audio/sfx` | Lists audio files from the configured local SFX folders |
+| `GET /api/audio/sfx/:id` | Streams a configured SFX library item for preview |
+| `POST /api/render` | Renders a scene, optionally mixes uploaded or library audio tracks, and returns the MP4 URL and output settings |
 
 Example render request:
 
@@ -281,7 +298,7 @@ Example render request:
 }
 ```
 
-The render endpoint accepts a JSON body with `code`, `aspectRatio`, `quality`, `fps`, and `duration`. The source limit is 1 MB; frame rate must be an integer from 1 to 60, and duration must be from 1 to 60 seconds. Normal UI selections are 24, 30, and 60 FPS. Only one export runs at a time; an overlapping request receives HTTP `429`.
+The render endpoint accepts a JSON body with `code`, `aspectRatio`, `quality`, `fps`, and `duration`, or multipart form data with those settings in a `config` JSON field plus optional `audioTracks` descriptors and `audioFiles`. Each descriptor specifies `kind` (`voiceover` or `sfx`), `start`, `trimStart`, `trimEnd`, `gain`, `fadeIn`, and `fadeOut`, plus either a `fileIndex` or a library `libraryId`. The source limit is 1 MB; frame rate must be an integer from 1 to 60, and duration must be from 1 to 60 seconds. Normal UI selections are 24, 30, and 60 FPS. Only one export runs at a time; an overlapping request receives HTTP `429`.
 
 Successful responses include `videoUrl`, `frames`, `width`, `height`, `fps`, and the FFmpeg `encoder` name. Poll `/api/render/progress` while rendering to display progress. Rendered MP4 files are served from `/output/`.
 
@@ -294,7 +311,11 @@ Successful responses include `videoUrl`, `frames`, `width`, `height`, `fps`, and
 | `public/index.html` | Editor, output controls, preview controls, and render status UI |
 | `public/hyperframes.html` | HyperFrames code editors, asset upload, preview, validation, and render controls |
 | `public/runner.html` | Sandboxed Three.js runtime and playback/frame-seeking bridge |
-| `hyperframes-service.js` | HyperFrames project validation, isolated previews, render jobs, downloads, and cleanup |
+| `hyperframes-service.js` | HyperFrames project validation, isolated previews, render jobs, audio mixing, downloads, and cleanup |
+| `audio-mixer.js` | Validates track settings and mixes voiceover/SFX with rendered MP4 audio |
+| `audio-library.js` | Indexes configured local sound folders without copying their files into the repository |
+| `public/audio-tracks.js` | Shared audio upload, microphone recording, SFX selection, and preview controls |
+| `.sfx-library.example.json` | Example local folder configuration for the SFX browser |
 | `public/render-settings.js` | Supported quality and aspect-ratio dimension calculations |
 | `test/integration.test.js` | Browser and MP4 integration checks |
 | `test/hyperframes.test.js` | HyperFrames route, project checks, render/download, and safety integration checks |

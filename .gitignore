@@ -1,5 +1,6 @@
 node_modules/
 .runtime/
+.sfx-library.local.json
 output/*
 !output/.gitkeep
 

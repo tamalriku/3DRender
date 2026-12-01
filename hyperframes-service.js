@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import express from 'express';
 import { resolveHyperFramesFfmpegPath, resolveHyperFramesFfprobePath } from './media-tools.js';
+import { getVideoDuration, mixAudioIntoVideo, resolveAudioTracks } from './audio-mixer.js';
 
 const execFileAsync = promisify(execFile);
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
@@ -369,6 +370,7 @@ function validateResolutionOverride(preset, composition) {
 
 async function renderJob(job, options) {
   let outputPath;
+  let mixedPath;
   try {
     const renderDir = path.join(job.projectDir, 'renders');
     await fs.mkdir(renderDir, { recursive: true });
@@ -384,6 +386,20 @@ async function renderJob(job, options) {
     if (result.code !== 0) throw new Error(result.stderr || result.stdout || `HyperFrames render exited with code ${result.code}.`);
     const stat = await fs.stat(outputPath).catch(() => null);
     if (!stat?.isFile() || stat.size === 0) throw new Error('HyperFrames finished without producing an MP4 file.');
+    if (options.audioTracks.length) {
+      const duration = Number(job.composition?.duration) || await getVideoDuration(outputPath);
+      mixedPath = path.join(renderDir, `render-${job.id}-mixed.mp4`);
+      job.status = 'rendering';
+      job.stage = 'Mixing voiceover and sound effects';
+      job.progress = 95;
+      await mixAudioIntoVideo({
+        inputVideo: outputPath, outputVideo: mixedPath, duration, tracks: options.audioTracks,
+        onProgress: (percent) => { job.stage = 'Mixing voiceover and sound effects'; job.progress = percent; }
+      });
+      await fs.copyFile(mixedPath, outputPath);
+      await fs.rm(mixedPath, { force: true });
+      mixedPath = null;
+    }
     job.status = 'completed';
     job.stage = 'MP4 render complete';
     job.progress = 100;
@@ -393,12 +409,14 @@ async function renderJob(job, options) {
     job.stage = 'HyperFrames render failed';
     job.error = safeDiagnostic(error.message, job.projectDir);
     if (outputPath) await fs.rm(outputPath, { force: true }).catch(() => {});
+    if (mixedPath) await fs.rm(mixedPath, { force: true }).catch(() => {});
   } finally {
+    if (job.audioOverlayDir) await fs.rm(job.audioOverlayDir, { recursive: true, force: true }).catch(() => {});
     activeOperation = null;
   }
 }
 
-export function startHyperFramesRender({ jobId, filename, quality, resolution }) {
+export async function startHyperFramesRender({ jobId, filename, quality, resolution, audioTracks: rawAudioTracks = [], audioFiles = [] }) {
   checkNodeVersion();
   const job = jobs.get(jobId);
   if (!job || job.status !== 'validated') throw httpError('Validate this composition successfully before rendering.');
@@ -409,7 +427,33 @@ export function startHyperFramesRender({ jobId, filename, quality, resolution })
   activeOperation = 'render';
   job.status = 'queued';
   job.stage = 'Preparing HyperFrames render';
-  void renderJob(job, { filename: cleanName, quality, resolution: safeResolution });
+  try {
+    const audioTracks = await resolveAudioTracks(rawAudioTracks, audioFiles, job.composition?.duration);
+    const incomingPaths = new Set(audioFiles.map((file) => file.path));
+    if (audioTracks.some((track) => incomingPaths.has(track.sourcePath))) {
+      job.audioOverlayDir = path.join(job.projectDir, 'audio-overlay');
+      await fs.mkdir(job.audioOverlayDir, { recursive: true });
+      const copies = new Map();
+      for (const track of audioTracks) {
+        if (!incomingPaths.has(track.sourcePath)) continue;
+        let copyPath = copies.get(track.sourcePath);
+        if (!copyPath) {
+          copyPath = path.join(job.audioOverlayDir, `${randomUUID()}${path.extname(track.sourcePath).toLowerCase()}`);
+          await fs.copyFile(track.sourcePath, copyPath);
+          copies.set(track.sourcePath, copyPath);
+        }
+        track.sourcePath = copyPath;
+      }
+    }
+    void renderJob(job, { filename: cleanName, quality, resolution: safeResolution, audioTracks });
+  } catch (error) {
+    if (job.audioOverlayDir) await fs.rm(job.audioOverlayDir, { recursive: true, force: true }).catch(() => {});
+    job.audioOverlayDir = null;
+    job.status = 'validated';
+    job.stage = 'Ready to render';
+    activeOperation = null;
+    throw error;
+  }
   return publicJob(job);
 }
 

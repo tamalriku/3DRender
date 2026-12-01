@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
@@ -9,6 +10,8 @@ import multer from 'multer';
 import { renderFrames } from './render.js';
 import { resolveOutputDimensions } from './public/render-settings.js';
 import { resolveAppFfmpegPath } from './media-tools.js';
+import { getSfxLibrary, getSfxLibraryPath } from './audio-library.js';
+import { getVideoDuration, mixAudioIntoVideo, resolveAudioTracks } from './audio-mixer.js';
 import {
   closeHyperFramesService,
   getHyperFramesDownload,
@@ -23,9 +26,22 @@ const execFileAsync = promisify(execFile);
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
 const outputDir = path.join(rootDir, 'output');
 const ffmpegPath = resolveAppFfmpegPath();
+const audioUploadDir = path.join(os.tmpdir(), 'frameforge-audio-uploads');
+const audioExtensions = new Set(['.wav', '.mp3', '.ogg', '.m4a', '.aac', '.flac', '.aif', '.aiff', '.opus', '.webm']);
 const hyperFramesUpload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 20 * 1024 * 1024, files: 16, fields: 3, fieldSize: 1_000_000 }
+});
+const audioUpload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, callback) => callback(null, audioUploadDir),
+    filename: (_req, file, callback) => callback(null, `${randomUUID()}${path.extname(file.originalname).toLowerCase()}`)
+  }),
+  limits: { fileSize: 100 * 1024 * 1024, files: 16, fields: 8, fieldSize: 1_000_000 },
+  fileFilter: (_req, file, callback) => {
+    if (audioExtensions.has(path.extname(file.originalname).toLowerCase())) callback(null, true);
+    else callback(Object.assign(new Error('Use WAV, MP3, OGG, M4A, AAC, FLAC, AIFF, Opus, or WebM audio.'), { status: 400 }));
+  }
 });
 export const app = express();
 const port = Number(process.env.PORT || 3000);
@@ -83,6 +99,7 @@ function encodeWithProgress(args, duration, encoder, onProgress) {
 }
 
 await fs.mkdir(outputDir, { recursive: true });
+await fs.mkdir(audioUploadDir, { recursive: true });
 app.use((req, res, next) => {
   if (req.path.startsWith('/node_modules/three/')) res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -91,22 +108,42 @@ app.use((req, res, next) => {
 app.use(express.json({ limit: '2mb' }));
 app.use('/node_modules', express.static(path.join(rootDir, 'node_modules')));
 app.get('/hyperframes', (_req, res) => res.sendFile(path.join(rootDir, 'public', 'hyperframes.html')));
+app.get('/api/audio/sfx', async (_req, res, next) => {
+  try {
+    const tracks = await getSfxLibrary({ refresh: true });
+    res.json({ tracks, count: tracks.length, maximum: 5000 });
+  } catch (error) { next(error); }
+});
+app.get('/api/audio/sfx/:id', async (req, res, next) => {
+  try {
+    const filePath = await getSfxLibraryPath(req.params.id);
+    if (!filePath) return res.status(404).json({ error: 'That sound effect is no longer in the configured library.' });
+    return res.sendFile(filePath, { acceptRanges: true }, (error) => { if (error && !res.headersSent) next(error); });
+  } catch (error) { next(error); }
+});
 app.post('/api/hyperframes/validate', hyperFramesUpload.array('assets', 16), async (req, res, next) => {
   try {
     const result = await validateHyperFramesProject(req.body || {}, req.files || []);
     res.json(result);
   } catch (error) { next(error); }
 });
-app.post('/api/hyperframes/render', async (req, res, next) => {
+app.post('/api/hyperframes/render', audioUpload.array('audioFiles', 16), async (req, res, next) => {
   try {
+    if ((req.files || []).reduce((sum, file) => sum + file.size, 0) > 250 * 1024 * 1024) {
+      const error = new Error('Uploaded audio tracks must be smaller than 250 MB total.');
+      error.status = 413;
+      throw error;
+    }
     const filename = sanitizeOutputFilename(req.body?.filename);
-    const result = startHyperFramesRender({
+    const result = await startHyperFramesRender({
       jobId: String(req.body?.jobId || ''), filename,
       quality: String(req.body?.quality || 'looks'),
-      resolution: req.body?.resolution ? String(req.body.resolution) : null
+      resolution: req.body?.resolution ? String(req.body.resolution) : null,
+      audioTracks: req.body?.audioTracks || [], audioFiles: req.files || []
     });
     res.status(202).json(result);
   } catch (error) { next(error); }
+  finally { await Promise.all((req.files || []).map((file) => fs.rm(file.path, { force: true }).catch(() => {}))); }
 });
 app.get('/api/hyperframes/jobs/:jobId', (req, res) => {
   const job = getHyperFramesJob(req.params.jobId);
@@ -165,24 +202,39 @@ app.get('/api/gpu', async (_req, res) => {
   res.json({ encoders: await getHardwareEncoderStatus() });
 });
 app.get('/api/render/progress', (_req, res) => res.json(renderProgress));
-app.post('/api/render', async (req, res) => {
-  const validationError = validateRenderRequest(req.body);
-  if (validationError) return res.status(400).json({ error: validationError });
-  if (renderInProgress) return res.status(429).json({ error: 'A render is already in progress. Try again in a moment.' });
+app.post('/api/render', audioUpload.array('audioFiles', 16), async (req, res) => {
+  const incomingFiles = req.files || [];
+  const removeIncomingFiles = async () => Promise.all(incomingFiles.map((file) => fs.rm(file.path, { force: true }).catch(() => {})));
+  let body = req.body;
+  if (req.is('multipart/form-data')) {
+    try { body = JSON.parse(req.body?.config || '{}'); }
+    catch { await removeIncomingFiles(); return res.status(400).json({ error: 'Render settings must be valid JSON.' }); }
+  }
+  const validationError = validateRenderRequest(body);
+  if (validationError) { await removeIncomingFiles(); return res.status(400).json({ error: validationError }); }
+  if (incomingFiles.reduce((sum, file) => sum + file.size, 0) > 250 * 1024 * 1024) {
+    await removeIncomingFiles();
+    return res.status(413).json({ error: 'Uploaded audio tracks must be smaller than 250 MB total.' });
+  }
+  let audioTracks;
+  try { audioTracks = await resolveAudioTracks(body.audioTracks, incomingFiles, body.duration ?? 3); }
+  catch (error) { await removeIncomingFiles(); return res.status(400).json({ error: error.message }); }
+  if (renderInProgress) { await removeIncomingFiles(); return res.status(429).json({ error: 'A render is already in progress. Try again in a moment.' }); }
   renderInProgress = true;
   const jobId = randomUUID();
   const framesDir = path.join(outputDir, `frames_${jobId}`);
   const videoName = `scene_${jobId}.mp4`;
   const outputVideo = path.join(outputDir, videoName);
-  const { code, fps = 30, duration = 3 } = req.body;
-  const dimensions = req.body.quality !== undefined || req.body.aspectRatio !== undefined
-    ? resolveOutputDimensions(req.body.quality, req.body.aspectRatio)
-    : { width: req.body.width ?? 1280, height: req.body.height ?? 720 };
+  const { code, fps = 30, duration = 3 } = body;
+  const dimensions = body.quality !== undefined || body.aspectRatio !== undefined
+    ? resolveOutputDimensions(body.quality, body.aspectRatio)
+    : { width: body.width ?? 1280, height: body.height ?? 720 };
   const { width, height } = dimensions;
   const totalFrames = Math.ceil(fps * duration);
   renderProgress = { status: 'preparing', stage: 'Checking GPU encoders', completed: 0, total: totalFrames, percent: 0 };
   const encoders = await getHardwareEncoderStatus();
   renderProgress = { ...renderProgress, status: 'rendering', stage: 'Rendering frames' };
+  const silentVideo = audioTracks.length ? path.join(outputDir, `silent_${jobId}.mp4`) : outputVideo;
   try {
     let gpu = null;
     await renderFrames({
@@ -203,7 +255,7 @@ app.post('/api/render', async (req, res) => {
       '-y', '-progress', 'pipe:1', '-nostats', '-framerate', String(fps), '-i', path.join(framesDir, 'frame_%05d.png'),
       '-c:v', encoder,
       ...(encoder === 'h264_amf' ? ['-quality', 'quality'] : encoder === 'h264_nvenc' ? ['-preset', 'p5', '-cq', '17'] : ['-preset', 'medium', '-crf', '17']),
-      '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-t', String(duration), outputVideo
+      '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-t', String(duration), silentVideo
     ];
     let encoder = null;
     for (const candidate of encoderCandidates) {
@@ -215,17 +267,26 @@ app.post('/api/render', async (req, res) => {
         encoder = candidate;
         break;
       } catch (error) {
-        await fs.rm(outputVideo, { force: true });
+        await fs.rm(silentVideo, { force: true });
         if (candidate === 'libx264') throw error;
         renderProgress = { ...renderProgress, status: 'encoding', stage: `${encoderLabel(candidate)} unavailable; trying next encoder`, completed: totalFrames, total: totalFrames, percent: 94 };
       }
     }
     if (!encoder) throw new Error('No video encoder could complete the export.');
+    if (audioTracks.length) {
+      renderProgress = { ...renderProgress, status: 'encoding', stage: 'Mixing voiceover and sound effects', completed: totalFrames, total: totalFrames, percent: 95 };
+      await mixAudioIntoVideo({
+        inputVideo: silentVideo, outputVideo, duration, tracks: audioTracks,
+        onProgress: (percent) => { renderProgress = { ...renderProgress, stage: 'Mixing voiceover and sound effects', percent }; }
+      });
+      await fs.rm(silentVideo, { force: true });
+    }
     renderProgress = { ...renderProgress, status: 'encoding', stage: `Finishing ${encoderLabel(encoder)} export`, completed: totalFrames, total: totalFrames, percent: 99 };
     renderProgress = { ...renderProgress, status: 'complete', stage: encoder === 'libx264' ? 'Complete · CPU encoder used' : `Complete · ${encoderLabel(encoder)} GPU encoder used`, completed: totalFrames, total: totalFrames, percent: 100, encoder };
     return res.json({ videoUrl: `/output/${videoName}`, frames: totalFrames, width, height, fps, encoder });
   } catch (error) {
     await fs.rm(outputVideo, { force: true }).catch(() => {});
+    await fs.rm(silentVideo, { force: true }).catch(() => {});
     renderProgress = { ...renderProgress, status: 'error', stage: error.message || 'Render failed', completed: renderProgress.completed, total: totalFrames, percent: renderProgress.percent };
     const message = error.code === 'ENOENT'
       ? 'FFmpeg was not found. Reinstall the project dependencies or set FFMPEG_PATH to a compatible FFmpeg build.'
@@ -233,6 +294,7 @@ app.post('/api/render', async (req, res) => {
     return res.status(500).json({ error: message });
   } finally {
     await fs.rm(framesDir, { recursive: true, force: true }).catch(() => {});
+    await removeIncomingFiles();
     renderInProgress = false;
   }
 });
@@ -241,7 +303,10 @@ app.use((error, _req, res, _next) => {
   if (error instanceof SyntaxError && 'body' in error) return res.status(400).json({ error: 'Request body must be valid JSON.' });
   if (error instanceof multer.MulterError) {
     const status = error.code === 'LIMIT_FILE_SIZE' || error.code === 'LIMIT_FILE_COUNT' ? 413 : 400;
-    return res.status(status).json({ error: error.code === 'LIMIT_FILE_SIZE' ? 'An uploaded asset is larger than the 20 MB per-file limit.' : error.message });
+    const message = error.code === 'LIMIT_FILE_SIZE'
+      ? (error.field === 'audioFiles' ? 'An uploaded audio track is larger than the 100 MB per-file limit.' : 'An uploaded asset is larger than the 20 MB per-file limit.')
+      : error.code === 'LIMIT_FILE_COUNT' && error.field === 'audioFiles' ? 'Add no more than 16 audio tracks.' : error.message;
+    return res.status(status).json({ error: message });
   }
   if (error.status) return res.status(error.status).json({ error: error.message });
   console.error(error);

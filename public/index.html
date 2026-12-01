@@ -7,6 +7,7 @@
   <title>Frameforge — Three.js Studio</title>
   <link rel="stylesheet" href="/node_modules/codemirror/lib/codemirror.css">
   <link rel="stylesheet" href="/node_modules/codemirror/theme/dracula.css">
+  <link rel="stylesheet" href="/audio-tracks.css">
   <style>
     :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-synthesis: none; --line: #202938; --muted: #8491a6; --text: #edf2fa; --accent: #9a8cff; }
     * { box-sizing: border-box; }
@@ -101,7 +102,7 @@
         <div class="local-badge" title="Available GPU video encoders"><span class="dot" id="encoderDot" data-state="checking"></span><span class="badge-text" id="encoderStatus">Checking GPU encoders…</span></div>
       </div>
     </header>
-    <section class="intro"><h1>Bring your scene to life.</h1><p>Write a Three.js scene, preview it live, and export a polished MP4.</p></section>
+    <section class="intro"><h1>Bring your scene to life.</h1><p>Write a Three.js scene, add voiceover and sound effects, preview it live, and export a polished MP4.</p></section>
     <section class="workspace">
       <article class="panel">
         <div class="panel-head"><div class="panel-title"><span class="file-icon">▤</span> <span id="fileName">main.js</span></div><div class="file-actions"><span class="subtle">JavaScript · ES module</span><button type="button" class="file-button" id="openFileBtn">Open JS file</button><input id="jsFileInput" type="file" accept=".js,.mjs,text/javascript,application/javascript" hidden></div></div>
@@ -114,6 +115,7 @@
           <label class="setting" for="fps">Frame rate<select id="fps"><option value="24">24 FPS</option><option value="30" selected>30 FPS</option><option value="60">60 FPS</option></select></label>
           <label class="setting" for="duration">Duration (sec)<input id="duration" type="number" min="1" max="60" step="0.1" value="3"></label>
         </div>
+        <div id="audioTracks"></div>
         <div class="progress-box" id="renderProgress" hidden>
           <div class="progress-heading"><span id="progressLabel">Preparing render…</span><span id="progressPercent">0%</span></div>
           <div class="progress-track" role="progressbar" aria-label="Render progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="progress-fill" id="progressFill"></div></div>
@@ -136,6 +138,7 @@
   <script src="/node_modules/codemirror/mode/javascript/javascript.js"></script>
   <script type="module">
     import { getAspectDimensions, resolveOutputDimensions } from '/render-settings.js';
+    import { createAudioTrackEditor } from '/audio-tracks.js';
     const example = `export function createScene({ THREE, scene, camera }) {
   scene.background = new THREE.Color(0x10131e);
   scene.add(new THREE.HemisphereLight(0xbacbff, 0x1c2230, 2));
@@ -195,6 +198,7 @@
     let previewPlaying = false;
     let previewTime = 0;
     let pendingSeekTime = null;
+    const audioEditor = await createAudioTrackEditor(document.querySelector('#audioTracks'), { getCurrentTime: () => previewTime });
 
     function setStatus(text, state = '') {
       statusEl.textContent = text;
@@ -254,10 +258,12 @@
       previewTime = Math.max(0, Math.min(Number(durationEl.value) || 3, Number(time) || 0));
       timelineEl.value = String(previewTime);
       previewClock.textContent = `${formatTime(previewTime)} / ${formatTime(durationEl.value)}`;
+      audioEditor.sync(previewTime, previewPlaying);
     }
     function updatePlayButton() {
       playPauseBtn.textContent = previewPlaying ? '⏸ Pause' : '▶ Play';
       playPauseBtn.setAttribute('aria-label', previewPlaying ? 'Pause preview' : 'Play preview');
+      audioEditor.sync(previewTime, previewPlaying);
     }
     function postPreviewMessage(type, data = {}) {
       iframe.contentWindow?.postMessage({ type, ...data }, '*');
@@ -304,8 +310,9 @@
         const step = 1 / (Number(fpsEl.value) || 30);
         seekPreview(Number.isFinite(timeOverride) ? timeOverride : previewTime + (key === 'ArrowLeft' ? -step : step));
       } else if (key === ' ') {
-        if (!previewLoaded) loadPreview(true);
-        else postPreviewMessage(previewPlaying ? 'pause' : 'play');
+        if (!previewLoaded) { audioEditor.sync(previewTime, true); loadPreview(true); }
+        else if (previewPlaying) postPreviewMessage('pause');
+        else { audioEditor.sync(previewTime, true); postPreviewMessage('play'); }
       }
     }
     async function loadJsFile(file) {
@@ -434,12 +441,13 @@
       } catch { /* Keep the last reported progress while a poll retries. */ }
     }
 
-    previewBtn.addEventListener('click', () => loadPreview(true));
+    previewBtn.addEventListener('click', () => { audioEditor.sync(previewTime, true); loadPreview(true); });
     previousFrameBtn.addEventListener('click', () => handlePlaybackShortcut('ArrowLeft'));
     nextFrameBtn.addEventListener('click', () => handlePlaybackShortcut('ArrowRight'));
     playPauseBtn.addEventListener('click', () => {
-      if (!previewLoaded) loadPreview(true);
-      else postPreviewMessage(previewPlaying ? 'pause' : 'play');
+      if (!previewLoaded) { audioEditor.sync(previewTime, true); loadPreview(true); }
+      else if (previewPlaying) postPreviewMessage('pause');
+      else { audioEditor.sync(previewTime, true); postPreviewMessage('play'); }
     });
     timelineEl.addEventListener('input', () => seekPreview(Number(timelineEl.value)));
     window.addEventListener('keydown', (event) => {
@@ -477,9 +485,15 @@
       refreshProgress();
       try {
         const duration = Number(durationEl.value);
+        const audio = audioEditor.getRenderPayload();
+        const formData = new FormData();
+        formData.append('config', JSON.stringify({
+          code: editor.getValue(), fps: Number(fpsEl.value), duration,
+          quality: qualityEl.value, aspectRatio: aspectRatioEl.value, audioTracks: audio.tracks
+        }));
+        for (const file of audio.files) formData.append('audioFiles', file, file.name);
         const response = await fetch('/api/render', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ code: editor.getValue(), fps: Number(fpsEl.value), duration, quality: qualityEl.value, aspectRatio: aspectRatioEl.value })
+          method: 'POST', body: formData
         });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || 'Render failed.');
