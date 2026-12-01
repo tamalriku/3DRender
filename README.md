@@ -2,9 +2,9 @@
 
 <div align="center">
 
-### A creative studio for Three.js scenes and HyperFrames videos
+### A local creative studio for Three.js, HyperFrames, and voiceovers
 
-Write a scene, bring it to life in the preview, and turn it into a polished MP4 — all from your own computer.
+Create Three.js scenes and web compositions, make local voiceovers, preview your work, and export polished MP4s — all from your own computer.
 
 ![Node.js 22.19+](https://img.shields.io/badge/Node.js-22.19%2B-339933?logo=node.js&logoColor=white)
 ![Three.js](https://img.shields.io/badge/Three.js-0.180-111111?logo=threedotjs&logoColor=white)
@@ -29,7 +29,9 @@ Write a scene, bring it to life in the preview, and turn it into a polished MP4 
 - 🎙️ **Add voice and sound.** Upload or record narration, choose effects from your local SFX folders, and line up tracks before export.
 - 🚀 **See what is accelerating.** Check the active WebGL adapter, available encoders, and render progress.
 - 🪄 **Make full web compositions.** Use the HyperFrames studio for timed HTML, CSS, JavaScript, and local media assets.
-- 🎙️ **Create voiceovers locally.** Write and split a VO script, use an installed local preset or an authorized voice profile, regenerate segments, and export WAV/MP3 plus timed scripts.
+- 🎙️ **Create voiceovers locally.** Write and split a VO script, choose a built-in voice or authorized voice profile, regenerate segments, and export WAV/MP3 plus timed scripts.
+- 🗣️ **Compare a broad voice catalog.** Kokoro offers 54 local presets across eight languages. Its voice list is grouped in a collapsible section, and each card shows gender, region, and a suggested style. Selecting a voice highlights it without resetting the list position.
+- 🧭 **Move between studios.** Three.js, HyperFrames, and Voice Studio are available from shared, centered navigation that adapts to smaller screens.
 
 ```mermaid
 flowchart LR
@@ -147,7 +149,9 @@ Open **HyperFrames** from the top navigation or visit **[/hyperframes](http://12
 
 ## 🎙️ Voice Studio
 
-Open **Voice Studio** from the top navigation or visit **[/voice-studio](http://127.0.0.1:3000/voice-studio)**. Write/paste narration, clean it, split it into editable segments, choose an installed local voice, and generate a combined WAV or MP3. Each segment can be reordered, edited, replayed, downloaded, or regenerated. Export the VO script as TXT, JSON, or SRT.
+Open **Voice Studio** from the centered top navigation or visit **[/voice-studio](http://127.0.0.1:3000/voice-studio)**. Write/paste narration, clean it, split it into editable segments, choose an installed local voice, and generate a combined WAV or MP3. Each segment can be reordered, edited, replayed, downloaded, or regenerated. Export the VO script as TXT, JSON, or SRT.
+
+The built-in voice list includes Chatterbox and the optional **Kokoro** catalog. Expand the **Kokoro** dropdown to browse its 54 presets, then use the language filter or search field to narrow the list. Each Kokoro card shows the presented gender, language/region, and a **Suggested style** such as warm narration or storytelling. These style names are selection hints; voices can sound different to different listeners. Selecting a voice gives its card a contrasting teal highlight and keeps the dropdown at its current scroll position. Download the Kokoro model from the model action in its voice list; after installation, the local presets can generate audio without sending scripts to a cloud service. See Kokoro’s [official voice catalog](https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md) for its published voice data.
 
 Voice Studio runs through a separate Python service so the editor and video-rendering pages do not inherit machine-learning dependencies. Standard setup automatically creates `.runtime/voice-service-venv`, installs the local service and Chatterbox runtime, and downloads the model files into ignored `.runtime/voice-models`. You need Python 3.10–3.12, internet access, and about 5 GB of free disk space for setup. Run `npm run setup:voice` to retry or repair it; `FRAMEFORGE_SKIP_VOICE_SETUP=1` skips the large download. The [Voice Studio setup guide](http://127.0.0.1:3000/voice-service/README.md) covers additional providers and troubleshooting. Without Python, the video editors remain usable and Voice Studio reports that its local service is unavailable.
 
@@ -337,7 +341,6 @@ Successful responses include `videoUrl`, `frames`, `width`, `height`, `fps`, and
 | `public/render-settings.js` | Supported quality and aspect-ratio dimension calculations |
 | `test/integration.test.js` | Browser and MP4 integration checks |
 | `test/hyperframes.test.js` | HyperFrames route, project checks, render/download, and safety integration checks |
-| `spinlaunch-renderer.js` | Self-contained example scene adapted for Frameforge |
 | `output/` | Generated MP4 files; ignored by Git except for `.gitkeep` |
 | `.runtime/voice-storage/`, `.runtime/voice-models/` | Ignored local VO profiles, generated audio, model assets, and staging/rollback data |
 
