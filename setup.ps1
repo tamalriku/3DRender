@@ -52,6 +52,7 @@ if (-not $nodeVersion -or $nodeVersion -lt $minimumNode) {
   Push-Location $repoRoot
   try { & $npmCmd ci; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } }
   finally { Pop-Location }
+  if ($env:FRAMEFORGE_SKIP_VOICE_SETUP -eq '1') { Write-Host 'Voice model setup was skipped by FRAMEFORGE_SKIP_VOICE_SETUP=1.' }
   exit 0
 }
 
@@ -62,3 +63,4 @@ if (-not $npmCommand) { throw 'Node.js is installed, but npm was not found on PA
 Push-Location $repoRoot
 try { & $npmCommand.Source ci; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } }
 finally { Pop-Location }
+if ($env:FRAMEFORGE_SKIP_VOICE_SETUP -eq '1') { Write-Host 'Voice model setup was skipped by FRAMEFORGE_SKIP_VOICE_SETUP=1.' }

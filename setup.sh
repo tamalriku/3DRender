@@ -65,9 +65,11 @@ if [[ -z "$node_version" ]] || ! version_is_supported "$node_version"; then
   node_version="$("$node_path" --version)"
   if ! version_is_supported "$node_version"; then echo "Downloaded unsupported Node.js version $node_version." >&2; exit 1; fi
   echo "Using Node.js $node_version from .runtime."
+  if [[ "${FRAMEFORGE_SKIP_VOICE_SETUP:-0}" == "1" ]]; then echo 'Voice model setup will be skipped.'; fi
   PATH="$runtime_bin:$PATH" "$runtime_bin/node" "$runtime_bin/npm" ci
 else
   echo "Using installed Node.js $node_version."
+  if [[ "${FRAMEFORGE_SKIP_VOICE_SETUP:-0}" == "1" ]]; then echo 'Voice model setup will be skipped.'; fi
   if ! command -v npm >/dev/null 2>&1; then echo 'npm was not found. Repair the Node.js installation and rerun setup.sh.' >&2; exit 1; fi
   cd "$repo_root"
   npm ci

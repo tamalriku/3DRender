@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { execFile, spawn } from 'node:child_process';
+import net from 'node:net';
+import { Readable } from 'node:stream';
 import { promisify } from 'node:util';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -9,7 +11,7 @@ import express from 'express';
 import multer from 'multer';
 import { renderFrames } from './render.js';
 import { resolveOutputDimensions } from './public/render-settings.js';
-import { resolveAppFfmpegPath } from './media-tools.js';
+import { resolveAppFfmpegPath, resolveFfprobePath } from './media-tools.js';
 import { getSfxLibrary, getSfxLibraryPath } from './audio-library.js';
 import { getVideoDuration, mixAudioIntoVideo, resolveAudioTracks } from './audio-mixer.js';
 import {
@@ -27,6 +29,9 @@ const rootDir = path.dirname(fileURLToPath(import.meta.url));
 const outputDir = path.join(rootDir, 'output');
 const ffmpegPath = resolveAppFfmpegPath();
 const audioUploadDir = path.join(os.tmpdir(), 'frameforge-audio-uploads');
+const voiceServiceDir = path.join(rootDir, 'voice-service');
+let voiceServicePort = Number(process.env.FRAMEFORGE_VOICE_PORT || 8765);
+let voiceServiceProcess;
 const audioExtensions = new Set(['.wav', '.mp3', '.ogg', '.m4a', '.aac', '.flac', '.aif', '.aiff', '.opus', '.webm']);
 const hyperFramesUpload = multer({
   storage: multer.memoryStorage(),
@@ -108,6 +113,36 @@ app.use((req, res, next) => {
 app.use(express.json({ limit: '2mb' }));
 app.use('/node_modules', express.static(path.join(rootDir, 'node_modules')));
 app.get('/hyperframes', (_req, res) => res.sendFile(path.join(rootDir, 'public', 'hyperframes.html')));
+app.get('/voice-studio', (_req, res) => res.sendFile(path.join(rootDir, 'public', 'voice-studio.html')));
+app.get('/voice-service/README.md', (_req, res) => res.sendFile(path.join(voiceServiceDir, 'README.md')));
+app.use('/api/voice', async (req, res) => {
+  try {
+    const upstreamUrl = `http://127.0.0.1:${voiceServicePort}${req.originalUrl.replace(/^\/api\/voice/, '')}`;
+    const headers = {};
+    if (req.headers['content-type']) headers['content-type'] = req.headers['content-type'];
+    if (req.headers['x-voice-session']) headers['x-voice-session'] = req.headers['x-voice-session'];
+    const options = { method: req.method, headers, redirect: 'error' };
+    if (!['GET', 'HEAD'].includes(req.method)) {
+      if (req.is('application/json')) {
+        options.body = JSON.stringify(req.body ?? {});
+        headers['content-type'] = 'application/json';
+      } else {
+        options.body = Readable.toWeb(req);
+        options.duplex = 'half';
+      }
+    }
+    const upstream = await fetch(upstreamUrl, options);
+    res.status(upstream.status);
+    for (const name of ['content-type', 'content-disposition', 'cache-control']) {
+      const value = upstream.headers.get(name);
+      if (value) res.setHeader(name, value);
+    }
+    if (upstream.body) Readable.fromWeb(upstream.body).pipe(res);
+    else res.end();
+  } catch (error) {
+    res.status(503).json({ error: `Voice Studio's local inference service is not running. Set up the optional Python voice service, then restart Frameforge. ${error.code === 'ECONNREFUSED' ? '' : error.message}`.trim() });
+  }
+});
 app.get('/api/audio/sfx', async (_req, res, next) => {
   try {
     const tracks = await getSfxLibrary({ refresh: true });
@@ -318,10 +353,64 @@ export function startServer(listenPort = port) {
     const address = server.address();
     activePort = address.port;
     console.log(`Frameforge is ready at http://127.0.0.1:${address.port}`);
+    if (listenPort !== 0 && process.env.FRAMEFORGE_VOICE_AUTOSTART !== '0') {
+        const python = process.env.FRAMEFORGE_PYTHON || path.join(rootDir, '.runtime', 'voice-service-venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
+      const fallbackPython = process.env.FRAMEFORGE_PYTHON || 'python';
+      const command = process.env.FRAMEFORGE_PYTHON || (fs.stat(python).then(() => python).catch(() => fallbackPython));
+      void Promise.resolve(command).then(async (executable) => {
+        if (!process.env.FRAMEFORGE_VOICE_PORT) {
+          try {
+            await reserveVoicePort(voiceServicePort);
+          } catch (error) {
+            if (error.code !== 'EADDRINUSE' && error.code !== 'EACCES') throw error;
+            const preferredPort = voiceServicePort;
+            voiceServicePort = await reserveVoicePort(0);
+            console.warn(`Voice Studio port ${preferredPort} is busy; using ${voiceServicePort}.`);
+          }
+        }
+        console.log(`Starting local Voice Studio service on 127.0.0.1:${voiceServicePort}…`);
+        voiceServiceProcess = spawn(executable, ['-m', 'uvicorn', 'app:app', '--app-dir', voiceServiceDir, '--host', '127.0.0.1', '--port', String(voiceServicePort)], {
+          cwd: voiceServiceDir, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'],
+          env: { ...process.env,
+            FRAMEFORGE_FFMPEG_PATH: process.env.FRAMEFORGE_FFMPEG_PATH || process.env.FFMPEG_PATH || ffmpegPath,
+            FRAMEFORGE_FFPROBE_PATH: process.env.FRAMEFORGE_FFPROBE_PATH || process.env.FFPROBE_PATH || resolveFfprobePath(),
+            HF_HOME: process.env.HF_HOME || path.join(rootDir, '.runtime', 'huggingface-cache'),
+            HF_HUB_DISABLE_TELEMETRY: process.env.HF_HUB_DISABLE_TELEMETRY || '1'
+          }
+        });
+        voiceServiceProcess.once('error', (error) => {
+          console.error(`Voice Studio could not start: ${error.message}`);
+          voiceServiceProcess = null;
+        });
+        voiceServiceProcess.once('exit', (code, signal) => {
+          if (code && code !== 0) console.error(`Voice Studio stopped during startup (exit ${code}${signal ? `, ${signal}` : ''}).`);
+          voiceServiceProcess = null;
+        });
+        voiceServiceProcess.stderr.on('data', (chunk) => {
+          const message = String(chunk).trim();
+          if (message) console.error(`[Voice Studio] ${message}`);
+        });
+      }).catch((error) => console.error(`Voice Studio could not start: ${error.message}`));
+    }
   });
   server.once('listening', () => { void startHyperFramesPreviewServer().catch((error) => console.error('HyperFrames preview server failed to start:', error.message)); });
-  server.once('close', () => { void closeHyperFramesService(); });
+  server.once('close', () => {
+    void closeHyperFramesService();
+    voiceServiceProcess?.kill();
+    voiceServiceProcess = null;
+  });
   return server;
+}
+
+function reserveVoicePort(portToCheck) {
+  return new Promise((resolve, reject) => {
+    const probe = net.createServer();
+    probe.once('error', reject);
+    probe.listen(portToCheck, '127.0.0.1', () => {
+      const selectedPort = probe.address().port;
+      probe.close((error) => error ? reject(error) : resolve(selectedPort));
+    });
+  });
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) startServer();

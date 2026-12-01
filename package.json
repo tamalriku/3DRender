@@ -8,9 +8,11 @@
   },
   "scripts": {
     "preinstall": "node scripts/check-node.js",
-    "start": "node server.js",
+    "start": "node scripts/setup-voice.js && node server.js",
     "setup:browsers": "playwright install chromium && hyperframes browser ensure",
-    "postinstall": "npm run setup:browsers",
+    "setup:voice": "node scripts/setup-voice.js --strict",
+    "setup:voice:auto": "node scripts/setup-voice.js",
+    "postinstall": "npm run setup:browsers && npm run setup:voice:auto",
     "test": "node --test"
   },
   "dependencies": {

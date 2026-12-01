@@ -17,7 +17,7 @@ Write a scene, bring it to life in the preview, and turn it into a polished MP4 
 
 ## 🧭 Find your way
 
-[🚀 Install](#-install-and-run) · [🎞️ Use the studio](#-use-the-studio) · [🪄 HyperFrames](#-hyperframes-studio) · [🧩 Write a scene](#-scene-authoring-contract) · [⚡ GPU support](#-gpu-detection-and-encoding) · [🔌 API](#-http-api) · [🛠️ Troubleshooting](#-troubleshooting)
+[🚀 Install](#-install-and-run) · [🎞️ Use the studio](#-use-the-studio) · [🪄 HyperFrames](#-hyperframes-studio) · [🎙️ Voice Studio](#-voice-studio) · [🧩 Write a scene](#-scene-authoring-contract) · [⚡ GPU support](#-gpu-detection-and-encoding) · [🔌 API](#-http-api) · [🛠️ Troubleshooting](#-troubleshooting)
 
 ## ✨ What you can make
 
@@ -29,6 +29,7 @@ Write a scene, bring it to life in the preview, and turn it into a polished MP4 
 - 🎙️ **Add voice and sound.** Upload or record narration, choose effects from your local SFX folders, and line up tracks before export.
 - 🚀 **See what is accelerating.** Check the active WebGL adapter, available encoders, and render progress.
 - 🪄 **Make full web compositions.** Use the HyperFrames studio for timed HTML, CSS, JavaScript, and local media assets.
+- 🎙️ **Create voiceovers locally.** Write and split a VO script, use an installed local preset or an authorized voice profile, regenerate segments, and export WAV/MP3 plus timed scripts.
 
 ```mermaid
 flowchart LR
@@ -65,7 +66,7 @@ npm start
 
 On macOS or Linux, run `bash ./setup.sh`, then `npm start`. The launchers check for Node.js 22.19 or newer. If it is missing or too old, they download the latest compatible Node.js 22 runtime into the ignored `.runtime` project folder, verify the archive checksum, and run `npm ci` with it. They do not change the system-wide Node.js installation or require administrator access. If Node.js is already supported, the launcher uses it. You can also run `npm ci` directly; its preinstall check stops with a clear message when Node.js is too old.
 
-`npm ci` installs the exact dependency versions recorded in `package-lock.json`, including the `hyperframes` CLI, `@hyperframes/player`, Three.js, Express, Multer, CodeMirror, and Playwright. During installation it also downloads matching FFmpeg and FFprobe binaries for the current platform, plus both browser runtimes: Playwright Chromium for the Three.js editor/tests and HyperFrames’ pinned Chromium for HyperFrames preview/rendering. A separate FFmpeg or browser installation is not needed for a standard setup. These binaries are installed in local caches or `node_modules`; they are not committed to Git. Internet access is required for the initial setup. If you need to repair or refresh browser downloads later, run `npm run setup:browsers`.
+`npm ci` installs the exact dependency versions recorded in `package-lock.json`, including the `hyperframes` CLI, `@hyperframes/player`, Three.js, Express, Multer, CodeMirror, and Playwright. During installation it also downloads matching FFmpeg and FFprobe binaries for the current platform, plus both browser runtimes: Playwright Chromium for the Three.js editor/tests and HyperFrames’ pinned Chromium for HyperFrames preview/rendering. If Python 3.10–3.12 is installed, setup also creates a project-local Python environment, installs the Voice Studio service and Chatterbox runtime, and downloads the required Chatterbox model files (about 3.2 GB) into ignored `.runtime/`. Setup resumes through the model downloader’s cache if interrupted. Internet access and several GB of free disk space are required. If Python is missing, the rest of Frameforge still installs and runs; install Python 3.11, then run `npm run setup:voice`. Set `FRAMEFORGE_SKIP_VOICE_SETUP=1` before `npm ci` to skip the large optional download. Later starts check the files and skip completed setup. Run `npm run setup:browsers` to repair or refresh browser downloads.
 
 The npm FFmpeg package includes common CPU and hardware encoders. Frameforge prefers a working FFmpeg already on `PATH`, which allows a machine’s custom build and its available NVIDIA NVENC or AMD AMF encoders to be used. If no system FFmpeg is available, it falls back to the npm-installed binary. FFmpeg and FFprobe packages download upstream GPL-3.0-or-later builds during installation; their license and build information are included beside each binary under `node_modules`.
 
@@ -143,6 +144,16 @@ Supported patterns include `CONFIG.duration`, a `DURATION`/`CLIP_DURATION`/`VIDE
 ## 🪄 HyperFrames studio
 
 Open **HyperFrames** from the top navigation or visit **[/hyperframes](http://127.0.0.1:3000/hyperframes)**. This workflow is designed for full compositions made from HTML, CSS, JavaScript, and local assets. It has separate editors for each code file, a live player, project validation, render settings, progress, and MP4 download.
+
+## 🎙️ Voice Studio
+
+Open **Voice Studio** from the top navigation or visit **[/voice-studio](http://127.0.0.1:3000/voice-studio)**. Write/paste narration, clean it, split it into editable segments, choose an installed local voice, and generate a combined WAV or MP3. Each segment can be reordered, edited, replayed, downloaded, or regenerated. Export the VO script as TXT, JSON, or SRT.
+
+Voice Studio runs through a separate Python service so the editor and video-rendering pages do not inherit machine-learning dependencies. Standard setup automatically creates `.runtime/voice-service-venv`, installs the local service and Chatterbox runtime, and downloads the model files into ignored `.runtime/voice-models`. You need Python 3.10–3.12, internet access, and about 5 GB of free disk space for setup. Run `npm run setup:voice` to retry or repair it; `FRAMEFORGE_SKIP_VOICE_SETUP=1` skips the large download. The [Voice Studio setup guide](http://127.0.0.1:3000/voice-service/README.md) covers additional providers and troubleshooting. Without Python, the video editors remain usable and Voice Studio reports that its local service is unavailable.
+
+The default is **commercial-compatible mode**. Chatterbox (MIT) is installed by the default setup. CosyVoice 3 (Apache-2.0) and Kokoro (Apache-2.0) are optional; F5-TTS is optional and its official pretrained weights are CC-BY-NC-4.0, so the service blocks it outside personal/non-commercial mode. Review each official model card and usage rights before installing. Optional registry updates use a user-configured trusted HTTPS source. Disk space, RAM/VRAM, and supported language coverage vary by model.
+
+Reference recordings, scripts, profiles, and output remain on the local machine under ignored `.runtime/voice-storage`. Browser session UUIDs separate local profiles, but this single-user local app does not provide account authentication. Clone only a voice you own or have explicit permission to use. Keep the Python service bound to loopback. See the service guide for environment settings, update registry format, supported endpoints, model paths, and tests.
 
 ### Build a composition
 
@@ -318,12 +329,15 @@ Successful responses include `videoUrl`, `frames`, `width`, `height`, `fps`, and
 | `audio-library.js` | Indexes the bundled CC0 pack and additional configured local sound folders |
 | `assets/sfx/VideoEditingSFX - Free Pack/` | CC0 sounds bundled for use by every clone |
 | `public/audio-tracks.js` | Shared audio upload, microphone recording, SFX selection, and preview controls |
+| `public/voice-studio.html`, `.css`, `.js` | Voice Studio script editor, local voice catalog, authorized voice-profile flow, generation, playback, and downloads |
+| `voice-service/` | Optional FastAPI service, provider adapters, session-scoped storage, checked model/voice registry, and tests |
 | `.sfx-library.example.json` | Example local folder configuration for the SFX browser |
 | `public/render-settings.js` | Supported quality and aspect-ratio dimension calculations |
 | `test/integration.test.js` | Browser and MP4 integration checks |
 | `test/hyperframes.test.js` | HyperFrames route, project checks, render/download, and safety integration checks |
 | `spinlaunch-renderer.js` | Self-contained example scene adapted for Frameforge |
 | `output/` | Generated MP4 files; ignored by Git except for `.gitkeep` |
+| `.runtime/voice-storage/`, `.runtime/voice-models/` | Ignored local VO profiles, generated audio, model assets, and staging/rollback data |
 
 ## 🧪 Tests
 
