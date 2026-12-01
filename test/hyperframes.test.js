@@ -50,6 +50,12 @@ test('adds a separate HyperFrames page and navigates without replacing Three.js'
   assert.match(html, /hyperframes-player/);
   assert.match(html, /id="validateBtn"/);
   assert.match(html, /id="renderBtn"/);
+  assert.match(html, /id="previewPlayBtn"/);
+  assert.match(html, /id="previousFrameBtn"/);
+  assert.match(html, /id="nextFrameBtn"/);
+  assert.match(html, /id="previewSeek"/);
+  assert.match(html, /event\.key === 'ArrowLeft' \|\| event\.key === 'ArrowRight'/);
+  assert.match(html, /player\.seek\(target\)/);
 });
 
 test('validates the composition contract and sanitizes output names', () => {

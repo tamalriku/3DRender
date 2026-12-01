@@ -68,6 +68,12 @@
     .preview-placeholder { max-width: 300px; color: #78869d; text-align: center; font-size: 11px; line-height: 1.7; }
     hyperframes-player { display: block; width: 100%; max-width: 700px; aspect-ratio: 16 / 9; overflow: hidden; border: 1px solid #293244; border-radius: 10px; background: #070a10; box-shadow: 0 16px 36px #0005; }
     hyperframes-player[hidden] { display: none; }
+    .preview-controls { display: flex; align-items: center; gap: 8px; padding: 10px 14px 12px; border-top: 1px solid #202938; background: #0c1119; }
+    .preview-controls button { min-width: 36px; height: 32px; padding: 0 9px; border: 1px solid #2a3547; border-radius: 7px; color: #d7deeb; background: #171f2c; font-size: 11px; }
+    .preview-controls button:disabled, .preview-controls input:disabled { opacity: .45; cursor: not-allowed; }
+    .preview-controls input[type="range"] { min-width: 40px; flex: 1; accent-color: #9a8cff; }
+    .preview-time { min-width: 112px; color: #b7c3d6; font: 10px "Cascadia Code", Consolas, monospace; text-align: right; }
+    .preview-hint { padding: 0 14px 10px; color: #728098; background: #0c1119; font-size: 9px; }
     .progress-card { margin: 13px 14px; padding: 12px; border: 1px solid #293244; border-radius: 9px; background: #0c1119; }
     .progress-card[hidden] { display: none; }
     .progress-head { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 8px; color: #b9c4d5; font-size: 10px; }
@@ -120,7 +126,15 @@
       </article>
       <article class="panel">
         <div class="panel-head"><div class="panel-title">▶ HyperFrames preview</div><span class="badge" id="previewBadge">Validate to load</span></div>
-        <div class="preview-box"><div class="preview-placeholder" id="previewPlaceholder">Your validated composition preview will appear here. This uses the official HyperFrames Player in a separate, sandboxed preview origin.</div><hyperframes-player id="hyperframesPlayer" controls hidden></hyperframes-player></div>
+        <div class="preview-box" id="previewBox"><div class="preview-placeholder" id="previewPlaceholder">Your validated composition preview will appear here. Validate a composition to load it.</div><hyperframes-player id="hyperframesPlayer" hidden></hyperframes-player></div>
+        <div class="preview-controls" aria-label="Preview playback controls">
+          <button type="button" id="previousFrameBtn" aria-label="Step back one frame" title="Previous frame (←)" disabled>◀|</button>
+          <button type="button" id="previewPlayBtn" aria-label="Play preview" disabled>▶ Play</button>
+          <button type="button" id="nextFrameBtn" aria-label="Step forward one frame" title="Next frame (→)" disabled>|▶</button>
+          <input id="previewSeek" type="range" min="0" max="5" step="0.033333" value="0" aria-label="Preview position" disabled>
+          <span class="preview-time" id="previewTime">00:00.00 / 00:05.00</span>
+        </div>
+        <div class="preview-hint">Play or pause, drag to seek, or use ← / → to move one frame at a time.</div>
         <div class="progress-card" id="renderProgress" hidden>
           <div class="progress-head"><span id="progressStage">Preparing render…</span><span id="progressPercent">—</span></div>
           <div class="progress-track" role="progressbar" aria-label="HyperFrames render progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="progress-fill indeterminate" id="progressFill"></div></div>
@@ -189,6 +203,12 @@ window.__timelines.main = timeline;`
     const validationBox = document.querySelector('#validationBox');
     const player = document.querySelector('#hyperframesPlayer');
     const resolutionSelect = document.querySelector('#resolutionOverride');
+    const previewPlayBtn = document.querySelector('#previewPlayBtn');
+    const previousFrameBtn = document.querySelector('#previousFrameBtn');
+    const nextFrameBtn = document.querySelector('#nextFrameBtn');
+    const previewSeek = document.querySelector('#previewSeek');
+    const previewTime = document.querySelector('#previewTime');
+    let previewReady = false;
 
     function setStatus(message, state = '') { statusEl.textContent = message; statusEl.dataset.state = state; }
     function modeFor(file) { return file.endsWith('.css') ? 'css' : file.endsWith('.js') ? 'javascript' : 'htmlmixed'; }
@@ -255,6 +275,7 @@ window.__timelines.main = timeline;`
     }
     function invalidateValidation() {
       validJobId = null;
+      setPreviewReady(false);
       renderBtn.disabled = true;
       validationBox.hidden = true;
       player.hidden = true;
@@ -265,20 +286,94 @@ window.__timelines.main = timeline;`
     function updateCompositionMeta() {
       const info = readCompositionInfo(fields['index.html']);
       if (!info) {
+        previewSeek.step = String(1 / 30);
         document.querySelector('#compositionSize').textContent = 'Canvas · add root dimensions';
         document.querySelector('#compositionDuration').textContent = 'Duration · read from composition';
         updateResolutionChoices(null);
         return;
       }
+      previewSeek.step = String(1 / (info.fps > 0 ? info.fps : 30));
       document.querySelector('#compositionSize').textContent = `Canvas · ${info.width} × ${info.height}${info.fps ? ` · ${info.fps} FPS` : ''}`;
       document.querySelector('#compositionDuration').textContent = `Duration · ${info.duration ? `${info.duration}s` : 'HyperFrames inferred'}`;
       updateResolutionChoices(info);
     }
+    function formatPreviewTime(value) {
+      const seconds = Math.max(0, Number(value) || 0);
+      const minutes = Math.floor(seconds / 60);
+      return `${String(minutes).padStart(2, '0')}:${(seconds % 60).toFixed(2).padStart(5, '0')}`;
+    }
+    function updatePreviewControls() {
+      const duration = Number(player.duration) || readCompositionInfo(fields['index.html'])?.duration || 0;
+      const current = Number(player.currentTime) || 0;
+      previewSeek.max = String(duration || 0);
+      previewSeek.value = String(Math.min(current, duration || current));
+      previewTime.textContent = `${formatPreviewTime(current)} / ${formatPreviewTime(duration)}`;
+      previewPlayBtn.textContent = player.paused ? '▶ Play' : '⏸ Pause';
+      previewPlayBtn.setAttribute('aria-label', player.paused ? 'Play preview' : 'Pause preview');
+    }
+    function setPreviewReady(ready) {
+      previewReady = ready;
+      for (const control of [previewPlayBtn, previousFrameBtn, nextFrameBtn, previewSeek]) control.disabled = !ready;
+      if (ready) updatePreviewControls();
+    }
+    function stepPreviewFrame(direction) {
+      if (!previewReady) return;
+      const info = readCompositionInfo(fields['index.html']);
+      const fps = info?.fps > 0 ? info.fps : 30;
+      const duration = Number(player.duration) || info?.duration || 0;
+      const lastFrameTime = Math.max(0, duration - 1 / fps);
+      const target = Math.max(0, Math.min(lastFrameTime, (Number(player.currentTime) || 0) + direction / fps));
+      player.seek(target);
+      updatePreviewControls();
+    }
+    player.addEventListener('ready', () => {
+      setPreviewReady(true);
+      document.querySelector('#previewBadge').textContent = 'Preview ready';
+      document.querySelector('#previewPlaceholder').hidden = true;
+    });
+    for (const eventName of ['timeupdate', 'play', 'pause', 'ended', 'durationchange']) {
+      player.addEventListener(eventName, updatePreviewControls);
+    }
+    player.addEventListener('error', (event) => {
+      setPreviewReady(false);
+      const message = event.detail?.message || 'The composition preview could not be loaded.';
+      document.querySelector('#previewBadge').textContent = 'Preview error';
+      document.querySelector('#previewPlaceholder').textContent = `${message} Check the preview server and composition assets, then validate again.`;
+      document.querySelector('#previewPlaceholder').hidden = false;
+      setStatus(message, 'error');
+    });
+    previewPlayBtn.addEventListener('click', () => {
+      if (!previewReady) return;
+      if (player.paused) player.play();
+      else player.pause();
+    });
+    previousFrameBtn.addEventListener('click', () => stepPreviewFrame(-1));
+    nextFrameBtn.addEventListener('click', () => stepPreviewFrame(1));
+    previewSeek.addEventListener('input', () => {
+      if (previewReady) player.seek(Number(previewSeek.value));
+    });
+    window.addEventListener('keydown', (event) => {
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      const target = event.target;
+      if (target.closest?.('.CodeMirror, input, select, textarea, [contenteditable="true"]')) return;
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+        if (!previewReady) return;
+        event.preventDefault();
+        stepPreviewFrame(event.key === 'ArrowLeft' ? -1 : 1);
+      } else if (event.code === 'Space' && previewReady && (target === player || document.querySelector('#previewBox').contains(target))) {
+        event.preventDefault();
+        if (player.paused) player.play();
+        else player.pause();
+      }
+    });
     async function validateComposition() {
       fields[activeFile] = editor.getValue();
       validJobId = null;
+      setPreviewReady(false);
       validateBtn.disabled = renderBtn.disabled = true;
       setStatus('Saving the project and running HyperFrames check…');
+      player.hidden = true;
+      player.removeAttribute('src');
       document.querySelector('#previewPlaceholder').hidden = false;
       document.querySelector('#previewPlaceholder').textContent = 'Validating the composition before loading the preview…';
       try {
@@ -293,11 +388,17 @@ window.__timelines.main = timeline;`
         showValidation(result);
         if (result.status === 'validated') {
           validJobId = result.jobId;
-          player.src = result.previewUrl;
+          const dimensions = result.composition || readCompositionInfo(fields['index.html']);
+          if (dimensions?.width) player.setAttribute('width', String(dimensions.width));
+          if (dimensions?.height) player.setAttribute('height', String(dimensions.height));
+          if (dimensions?.width && dimensions?.height) player.style.aspectRatio = `${dimensions.width} / ${dimensions.height}`;
+          player.setAttribute('src', result.previewUrl);
           player.hidden = false;
-          document.querySelector('#previewPlaceholder').hidden = true;
+          document.querySelector('#previewPlaceholder').textContent = 'Loading your validated composition preview…';
+          document.querySelector('#previewPlaceholder').hidden = false;
+          document.querySelector('#previewBadge').textContent = 'Loading preview…';
           renderBtn.disabled = false;
-          setStatus('Validated. Review the preview, then render your MP4.', 'success');
+          setStatus('Validated. Loading the live preview…', 'success');
         } else {
           setStatus('HyperFrames found issues. Review the findings below and validate again.', 'error');
           document.querySelector('#previewPlaceholder').textContent = 'A preview appears after the composition passes validation.';

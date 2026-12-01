@@ -83,6 +83,64 @@ test('serves the studio and runs its scene in the sandboxed preview', async () =
   await fs.rm(previewVideoPath, { force: true });
 });
 
+test('HyperFrames preview controls play, pause, seek, and step one frame with arrow keys', async () => {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  await page.addInitScript(() => {
+    class MockHyperframesPlayer extends HTMLElement {
+      static get observedAttributes() { return ['src']; }
+      constructor() {
+        super();
+        this._time = 0;
+        this._paused = true;
+        this.duration = 5;
+      }
+      get currentTime() { return this._time; }
+      get paused() { return this._paused; }
+      attributeChangedCallback(name, oldValue, value) {
+        if (name === 'src' && value && value !== oldValue) {
+          setTimeout(() => this.dispatchEvent(new Event('ready')), 0);
+        }
+      }
+      play() { this._paused = false; this.dispatchEvent(new Event('play')); }
+      pause() { this._paused = true; this.dispatchEvent(new Event('pause')); }
+      seek(time) {
+        this._time = Math.max(0, Math.min(this.duration, time));
+        this._paused = true;
+        this.dispatchEvent(new Event('timeupdate'));
+        this.dispatchEvent(new Event('pause'));
+      }
+    }
+    customElements.define('hyperframes-player', MockHyperframesPlayer);
+  });
+  await page.route('**/api/hyperframes/validate', async (route) => {
+    await route.fulfill({ json: {
+      jobId: 'preview-test', status: 'validated', previewUrl: 'http://127.0.0.1:9999/preview/index.html',
+      composition: { width: 1920, height: 1080, duration: 5, fps: 30 }, errors: [], warnings: [], report: null
+    } });
+  });
+  try {
+    await page.goto(`${baseUrl}/hyperframes`);
+    await page.locator('#validateBtn').click();
+    await page.locator('#previewPlayBtn').waitFor({ state: 'visible' });
+    await page.waitForFunction(() => !document.querySelector('#previewPlayBtn').disabled);
+
+    await page.locator('#nextFrameBtn').click();
+    assert.ok(Math.abs(Number(await page.locator('#previewSeek').inputValue()) - 1 / 30) < 0.000001);
+    assert.match(await page.locator('#previewTime').innerText(), /00:00\.03/);
+    await page.keyboard.press('ArrowRight');
+    assert.ok(Math.abs(Number(await page.locator('#previewSeek').inputValue()) - 2 / 30) < 0.000001);
+    await page.keyboard.press('ArrowLeft');
+    assert.ok(Math.abs(Number(await page.locator('#previewSeek').inputValue()) - 1 / 30) < 0.000001);
+
+    await page.locator('#previewPlayBtn').click();
+    assert.equal(await page.locator('#hyperframesPlayer').evaluate((element) => element.paused), false);
+    await page.locator('#previewPlayBtn').click();
+    assert.equal(await page.locator('#hyperframesPlayer').evaluate((element) => element.paused), true);
+  } finally {
+    await page.close();
+  }
+});
+
 test('rejects invalid settings and renders a playable MP4', async () => {
   assert.deepEqual(getAspectDimensions('9:16', 1280), { width: 720, height: 1280 });
   assert.deepEqual(resolveOutputDimensions('4k', '16:9'), { width: 3840, height: 2160 });
