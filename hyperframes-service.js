@@ -5,6 +5,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
 import express from 'express';
 
 const execFileAsync = promisify(execFile);
@@ -17,6 +18,7 @@ const MAX_ASSET_BYTES = 20 * 1024 * 1024;
 const MAX_PROJECT_BYTES = 40 * 1024 * 1024;
 const MAX_TEXT_BYTES = 1_000_000;
 const JOB_TTL_MS = 60 * 60 * 1000;
+let compressedPlayerRuntime;
 const ASSET_EXTENSIONS = new Set([
   '.png', '.jpg', '.jpeg', '.webp', '.gif', '.avif', '.svg',
   '.mp3', '.wav', '.ogg', '.m4a', '.aac', '.flac',
@@ -221,6 +223,7 @@ function publicJob(job) {
     logs: job.logs.slice(-30),
     error: job.error || null,
     previewUrl: job.previewReady ? `http://127.0.0.1:${previewServer?.address()?.port}/${job.id}/index.html` : null,
+    previewRuntime: 'bundled-v1',
     downloadUrl: job.status === 'completed' ? `/api/hyperframes/downloads/${job.id}` : null
   };
 }
@@ -245,7 +248,7 @@ function normalizeProjectHtml(html, stylesCss, scriptJs) {
 
 export function injectPreviewRuntime(html) {
   if (/hyperframe\.runtime\.iife\.js/i.test(html)) return html;
-  const runtimeTag = '<script src="hyperframe.runtime.iife.js"></script>';
+  const runtimeTag = '<script src="/__frameforge/hyperframe.runtime.iife.js"></script>';
   if (/<\/head\s*>/i.test(html)) return html.replace(/<\/head\s*>/i, `${runtimeTag}\n</head>`);
   return html.replace(/<body\b[^>]*>/i, (bodyTag) => `${runtimeTag}\n${bodyTag}`);
 }
@@ -323,7 +326,7 @@ export async function validateHyperFramesProject(fields, files = []) {
       return publicJob(job);
     }
     await startHyperFramesPreviewServer();
-    const result = await runCli(['check', '--json'], job.projectDir, job, 5 * 60 * 1000);
+    const result = await runCli(['check', '--json', '--samples=3', '--no-craft', '--no-contrast'], job.projectDir, job, 5 * 60 * 1000);
     const report = parseJsonOutput(result.stdout) || parseJsonOutput(result.stderr);
     const ok = !result.timedOut && result.code === 0 && report?.ok !== false;
     const errors = Array.isArray(report?.errors) ? report.errors : [];
@@ -435,6 +438,18 @@ export function startHyperFramesPreviewServer() {
     res.setHeader('Content-Security-Policy', CSP);
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
+    if (req.path === '/__frameforge/hyperframe.runtime.iife.js') {
+      try {
+        if (!compressedPlayerRuntime) compressedPlayerRuntime = gzipSync(await fs.readFile(playerRuntimePath));
+        res.setHeader('Content-Type', 'text/javascript; charset=utf-8');
+        res.setHeader('Content-Encoding', 'gzip');
+        res.setHeader('Cache-Control', 'public, max-age=86400');
+        res.setHeader('Vary', 'Accept-Encoding');
+        return res.end(compressedPlayerRuntime);
+      } catch {
+        return res.status(500).send('HyperFrames preview runtime could not be loaded.');
+      }
+    }
     const parts = req.path.split('/').filter(Boolean).map((part) => {
       try { return decodeURIComponent(part); } catch { return ''; }
     });
@@ -444,11 +459,6 @@ export function startHyperFramesPreviewServer() {
     const projectRoot = path.resolve(job.projectDir);
     const filePath = path.resolve(projectRoot, ...fileParts);
     if (!filePath.startsWith(`${projectRoot}${path.sep}`)) return res.status(404).send('Preview file not found.');
-    if (fileParts.length === 1 && fileParts[0] === 'hyperframe.runtime.iife.js') {
-      return res.sendFile(playerRuntimePath, { headers: { 'Content-Type': 'text/javascript; charset=utf-8' } }, (error) => {
-        if (error && !res.headersSent) res.status(404).send('HyperFrames preview runtime could not be loaded.');
-      });
-    }
     if (fileParts.length === 1 && fileParts[0] === 'index.html') {
       try {
         const source = await fs.readFile(filePath, 'utf8');

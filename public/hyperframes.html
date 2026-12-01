@@ -120,7 +120,7 @@
           <label class="setting" for="resolutionOverride">Resolution override<select id="resolutionOverride"><option value="">Use composition size</option></select></label>
         </div>
         <div class="composition-meta"><span class="meta-pill" id="compositionSize">Canvas · read from composition</span><span class="meta-pill" id="compositionDuration">Duration · read from composition</span></div>
-        <div class="actions"><button class="btn btn-secondary" type="button" id="validateBtn">✓&nbsp; Validate</button><button class="btn btn-primary" type="button" id="renderBtn" disabled>◉&nbsp; Render MP4</button></div>
+        <div class="actions"><button class="btn btn-secondary" type="button" id="validateBtn">✓&nbsp; Quick validate</button><button class="btn btn-primary" type="button" id="renderBtn" disabled>◉&nbsp; Render MP4</button></div>
         <div id="status" role="status" aria-live="polite">Edit the starter or paste a composition, then validate it.</div>
         <div class="validation" id="validationBox" hidden><div class="validation-title" id="validationTitle"></div><ul id="validationList"></ul><details id="validationDetails"><summary>Full HyperFrames report</summary><pre id="validationReport"></pre></details></div>
       </article>
@@ -387,6 +387,12 @@ window.__timelines.main = timeline;`
         if (!response.ok) throw new Error(result.error || 'Validation request failed.');
         showValidation(result);
         if (result.status === 'validated') {
+          if (result.previewRuntime !== 'bundled-v1') {
+            document.querySelector('#previewBadge').textContent = 'Restart required';
+            document.querySelector('#previewPlaceholder').textContent = 'The running app server is older than this preview page. Stop it in the terminal with Ctrl+C, run npm start again, reload this page, and validate once more.';
+            setStatus('Restart the app server to load the HyperFrames preview runtime fix.', 'error');
+            return;
+          }
           validJobId = result.jobId;
           const dimensions = result.composition || readCompositionInfo(fields['index.html']);
           if (dimensions?.width) player.setAttribute('width', String(dimensions.width));

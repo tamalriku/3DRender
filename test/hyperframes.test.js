@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { startServer } from '../server.js';
-import { closeHyperFramesService, injectPreviewRuntime, sanitizeOutputFilename, validateCompositionContract, validateHyperFramesProject } from '../hyperframes-service.js';
+import { closeHyperFramesService, injectPreviewRuntime, sanitizeOutputFilename, startHyperFramesPreviewServer, validateCompositionContract, validateHyperFramesProject } from '../hyperframes-service.js';
 
 let server;
 let baseUrl;
@@ -54,6 +54,7 @@ test('adds a separate HyperFrames page and navigates without replacing Three.js'
   assert.match(html, /id="previousFrameBtn"/);
   assert.match(html, /id="nextFrameBtn"/);
   assert.match(html, /id="previewSeek"/);
+  assert.match(html, /result\.previewRuntime !== 'bundled-v1'/);
   assert.match(html, /event\.key === 'ArrowLeft' \|\| event\.key === 'ArrowRight'/);
   assert.match(html, /player\.seek\(target\)/);
 });
@@ -68,9 +69,18 @@ test('validates the composition contract and sanitizes output names', () => {
 test('injects the player runtime into preview HTML while leaving render source independent', () => {
   const html = '<!doctype html><html><head><title>Preview</title></head><body><main id="root"></main></body></html>';
   const previewHtml = injectPreviewRuntime(html);
-  assert.match(previewHtml, /<head><title>Preview<\/title><script src="hyperframe\.runtime\.iife\.js"><\/script>/);
+  assert.match(previewHtml, /<head><title>Preview<\/title><script src="\/__frameforge\/hyperframe\.runtime\.iife\.js"><\/script>/);
   assert.equal(injectPreviewRuntime(previewHtml), previewHtml, 'the runtime should not be injected twice');
   assert.equal(html.includes('hyperframe.runtime.iife.js'), false, 'the stored render source remains untouched');
+});
+
+test('serves the cached preview runtime as a compressed local script', async () => {
+  const preview = await startHyperFramesPreviewServer();
+  const response = await fetch(`http://127.0.0.1:${preview.address().port}/__frameforge/hyperframe.runtime.iife.js`);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('content-encoding'), 'gzip');
+  assert.match(await response.text(), /__timelines|HyperFrames/i);
+  assert.equal(response.headers.get('cache-control'), 'public, max-age=86400');
 });
 
 test('rejects asset path traversal before writing a project', async () => {
