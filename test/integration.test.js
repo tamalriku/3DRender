@@ -10,6 +10,7 @@ import { chromium } from 'playwright';
 import { injectPreviewRuntime } from '../hyperframes-service.js';
 import { startServer } from '../server.js';
 import { getAspectDimensions, resolveOutputDimensions } from '../public/render-settings.js';
+import { resolveFfprobePath } from '../media-tools.js';
 
 const execFileAsync = promisify(execFile);
 let server;
@@ -184,7 +185,7 @@ test('rejects invalid settings and renders a playable MP4', async () => {
   try {
     const stat = await fs.stat(videoPath);
     assert.ok(stat.size > 1000, `Expected a non-empty MP4, got ${stat.size} bytes`);
-    const { stdout } = await execFileAsync(process.env.FFPROBE_PATH || 'ffprobe', [
+    const { stdout } = await execFileAsync(resolveFfprobePath(), [
       '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=codec_name,width,height',
       '-show_entries', 'format=duration', '-of', 'json', videoPath
     ], { windowsHide: true });

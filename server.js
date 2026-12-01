@@ -8,6 +8,7 @@ import express from 'express';
 import multer from 'multer';
 import { renderFrames } from './render.js';
 import { resolveOutputDimensions } from './public/render-settings.js';
+import { resolveAppFfmpegPath } from './media-tools.js';
 import {
   closeHyperFramesService,
   getHyperFramesDownload,
@@ -21,7 +22,7 @@ import {
 const execFileAsync = promisify(execFile);
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
 const outputDir = path.join(rootDir, 'output');
-const ffmpegPath = process.env.FFMPEG_PATH || 'ffmpeg';
+const ffmpegPath = resolveAppFfmpegPath();
 const hyperFramesUpload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 20 * 1024 * 1024, files: 16, fields: 3, fieldSize: 1_000_000 }
@@ -227,7 +228,7 @@ app.post('/api/render', async (req, res) => {
     await fs.rm(outputVideo, { force: true }).catch(() => {});
     renderProgress = { ...renderProgress, status: 'error', stage: error.message || 'Render failed', completed: renderProgress.completed, total: totalFrames, percent: renderProgress.percent };
     const message = error.code === 'ENOENT'
-      ? 'FFmpeg was not found. Install FFmpeg and add it to PATH, or set FFMPEG_PATH.'
+      ? 'FFmpeg was not found. Reinstall the project dependencies or set FFMPEG_PATH to a compatible FFmpeg build.'
       : error.message || 'The render failed.';
     return res.status(500).json({ error: message });
   } finally {

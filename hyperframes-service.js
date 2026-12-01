@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import express from 'express';
+import { resolveHyperFramesFfmpegPath, resolveHyperFramesFfprobePath } from './media-tools.js';
 
 const execFileAsync = promisify(execFile);
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
@@ -141,7 +142,9 @@ function runCli(args, cwd, job, timeoutMs) {
         ...process.env,
         NODE_USE_SYSTEM_CA: process.env.NODE_USE_SYSTEM_CA || '1',
         HYPERFRAMES_CACHE_DIR: path.join(tempRoot, 'cli-cache'),
-        HYPERFRAMES_FONT_CACHE_DIR: path.join(tempRoot, 'font-cache')
+        HYPERFRAMES_FONT_CACHE_DIR: path.join(tempRoot, 'font-cache'),
+        HYPERFRAMES_FFMPEG_PATH: resolveHyperFramesFfmpegPath(),
+        HYPERFRAMES_FFPROBE_PATH: resolveHyperFramesFfprobePath()
       }
     });
     let stdout = '';
