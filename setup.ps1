@@ -48,6 +48,7 @@ if (-not $nodeVersion -or $nodeVersion -lt $minimumNode) {
   $nodeVersionText = (& $nodeExe --version).Trim()
   if ([version]$nodeVersionText.TrimStart('v') -lt $minimumNode) { throw "Downloaded unsupported Node.js version $nodeVersionText." }
   Write-Host "Using Node.js $nodeVersionText from .runtime."
+  $env:PATH = "$runtimeDir;$env:PATH"
   Push-Location $repoRoot
   try { & $npmCmd ci; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } }
   finally { Pop-Location }
